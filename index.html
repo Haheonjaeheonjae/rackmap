@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a2540">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="랙맵">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>랙맵 · 서버 이전 실사</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 전산실 현장에서 쓰는 조용하고 정확한 작업 도구
+   IDEA: 랙 실장도(엘리베이션) 도면과 케이블 결선표
+   PICTURE: 랙이 곧 화면 — U 단위 칸에 장비가 꽂히고, 구성도에서 선으로 이어짐
+   COLOUR/TYPE: 심해 남색 바탕, 하늘색 서버, 분홍 네트워크, Hanken Grotesk + 시스템 한글
+   LAYOUT: 상단 헤더, 가운데 작업 화면, 하단 탭바(엄지 위치) */
+:root{color-scheme:dark;--bg:#0a2540;--p:#0f3054;--p2:#163d68;--ln:#2a5888;--ink:#fff;--mut:#a9c3dc;--sky:#8fd3ff;--pink:#ff5c8a;--amb:#ffc857;--grn:#7be0a6;--rk:#061a2e;--UH:26px}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(env(safe-area-inset-top) + 10px) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));border-bottom:1px solid var(--ln);display:flex;align-items:center;gap:12px}
+header.top h1{margin:0;font-size:20px;font-weight:700;letter-spacing:-.01em}
+header.top .proj{color:var(--mut);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header.top .st{margin-left:auto;font-size:13px;color:var(--mut);white-space:nowrap}
+.st.warn{color:var(--amb)}
+main{padding:16px max(16px,env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));max-width:1400px;margin:0 auto}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);background:#071d34;border-top:1px solid var(--ln);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs button{background:none;border:0;padding:10px 4px 12px;min-height:58px;color:var(--mut);font-size:13px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
+nav.tabs button svg{width:22px;height:22px}
+nav.tabs button[aria-current=page]{color:var(--sky)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.bar .grow{flex:1 1 180px}
+.btn{background:var(--sky);color:#04213d;border:0;border-radius:10px;padding:0 16px;min-height:44px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--ln)}
+.btn.pink{background:var(--pink);color:#2a0612}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px}
+.btn.danger{background:transparent;border:1px solid #ff5c8a88;color:var(--pink)}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.dev:focus-visible,.slot:focus-visible{outline:3px solid var(--amb);outline-offset:2px}
+input,select,textarea{background:var(--rk);border:1px solid var(--ln);border-radius:10px;padding:10px 12px;min-height:44px;font-size:16px;width:100%}
+textarea{min-height:72px;resize:vertical}
+label.f{display:block;font-size:13px;color:var(--mut)}
+label.f>span{display:block;margin-bottom:4px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.note{font-size:13px;color:var(--mut)}
+.banner{background:#ffc85718;border:1px solid #ffc85766;color:#ffe4a6;border-radius:12px;padding:10px 14px;margin-bottom:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px}
+.meter{height:6px;background:var(--rk);border-radius:3px;overflow:hidden;flex:1 1 120px;max-width:220px}
+.meter i{display:block;height:100%;background:var(--grn)}
+/* 랙 */
+.racks{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 14px;align-items:flex-start}
+.rack{flex:none;width:min(300px,84vw);scroll-snap-align:start}
+.rack>header{display:flex;align-items:flex-end;gap:8px;margin-bottom:8px}
+.rack h3{margin:0;font-size:22px;font-weight:700;line-height:1.1}
+.rack header p{margin:2px 0 0;font-size:13px;color:var(--mut)}
+.rack header .btn{margin-left:auto}
+.rk{position:relative;background:var(--rk);border:2px solid var(--ln);border-radius:8px;box-shadow:inset 0 0 0 4px #0b2238}
+.u{position:absolute;left:0;right:0;height:var(--UH);border-top:1px solid #12304f}
+.u span{position:absolute;left:0;width:26px;text-align:right;font-size:11px;color:#6f8fb0;line-height:var(--UH);font-variant-numeric:tabular-nums}
+.slot{position:absolute;left:30px;right:6px;top:2px;bottom:2px;border:1px dashed transparent;background:none;border-radius:4px;color:transparent;cursor:pointer;font-size:14px}
+.slot:hover,.slot:focus-visible{border-color:var(--ln);color:var(--mut)}
+.dev{position:absolute;left:30px;right:6px;border:0;border-left:5px solid var(--c);border-radius:5px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 30%,#0f3054),#123a62);text-align:left;padding:0 8px;display:flex;align-items:center;gap:6px;overflow:hidden;cursor:pointer;box-shadow:0 1px 0 #ffffff1a inset,0 2px 4px #0006}
+.dev b{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+.dev i{font-style:normal;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 0}
+.dev em{font-style:normal;font-size:11px;background:var(--grn);color:#062b18;border-radius:4px;padding:0 5px;flex:none}
+.dev.tall{flex-direction:column;align-items:flex-start;justify-content:center;gap:0}
+.dev.tall i{flex:none}
+.dev.hit{outline:3px solid var(--amb);z-index:2}
+.dev.dim{opacity:.35}
+.empty{border:1px dashed var(--ln);border-radius:14px;padding:28px;text-align:center;color:var(--mut)}
+.loose{margin-top:10px}
+.loose h3{font-size:16px;margin:0 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--ln);background:var(--p);border-radius:999px;padding:6px 12px;min-height:36px;cursor:pointer;font-size:14px}
+/* 구성도 */
+.topo{position:relative;background:var(--rk);border:1px solid var(--ln);border-radius:14px;overflow:auto;min-height:160px;touch-action:pan-x pan-y}
+.topo svg{display:block}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut);margin:10px 0}
+.legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.legend i{width:14px;height:4px;border-radius:2px;display:inline-block}
+.legend i.box{height:12px;width:12px;border-radius:3px}
+.info{margin-top:12px;background:var(--p);border:1px solid var(--ln);border-radius:14px;padding:14px}
+.info h3{margin:0 0 6px;font-size:18px}
+.info ul{margin:0;padding:0;list-style:none}
+.info li{padding:6px 0;border-top:1px solid #ffffff12;font-size:14px;display:flex;gap:8px;flex-wrap:wrap}
+.tag{font-size:12px;border-radius:4px;padding:1px 6px;color:#04213d;font-weight:600;white-space:nowrap}
+/* 표 */
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid #ffffff14;vertical-align:top}
+th{color:var(--mut);font-weight:600;font-size:13px;position:sticky;top:0;background:var(--bg)}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:#ffffff08}
+td.mono{font-variant-numeric:tabular-nums;white-space:nowrap}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}
+.card{background:var(--p);border:1px solid var(--ln);border-radius:14px;padding:16px}
+.card h3{margin:0 0 6px;font-size:17px}
+.card p{margin:0 0 12px;font-size:14px;color:var(--mut)}
+.card .bar{margin:0}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.stats div{background:var(--p);border:1px solid var(--ln);border-radius:12px;padding:10px 12px}
+.stats b{display:block;font-size:clamp(22px,5vw,32px);font-weight:300;line-height:1.1;font-variant-numeric:tabular-nums}
+.stats span{font-size:12px;color:var(--mut)}
+/* 시트 */
+.sheet{position:fixed;inset:0;z-index:20;background:#020c18b3;display:flex;align-items:flex-end;justify-content:center}
+.sheet[hidden]{display:none}
+.sheet-in{background:var(--p);width:min(760px,100%);max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px max(16px,env(safe-area-inset-left)) calc(20px + env(safe-area-inset-bottom));border-top:1px solid var(--ln)}
+@media(min-width:800px){.sheet{align-items:center}.sheet-in{border-radius:18px;border:1px solid var(--ln)}}
+.sheet h2{margin:0 0 12px;font-size:22px}
+.sheet .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
+.sheet .row .left{margin-right:auto}
+.err{color:var(--pink);font-size:14px;min-height:1.2em;margin-top:8px}
+.ports{margin-top:16px}
+.ports h3{font-size:16px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.prow{display:grid;grid-template-columns:1.1fr .9fr .7fr;gap:6px;padding:10px;border:1px solid var(--ln);border-radius:12px;margin-bottom:8px;background:#0c2a4a}
+.prow .peer{grid-column:1/3}
+.prow .pp{grid-column:3/4}
+.prow .cb{grid-column:1/3}
+.prow .rm{grid-column:3/4}
+.prow input,.prow select{min-height:40px;padding:8px 10px}
+.prow .rm .btn{width:100%;min-height:40px}
+@media(min-width:700px){.prow{grid-template-columns:1fr .9fr .7fr 1.4fr 1fr .9fr auto}.prow .peer,.prow .pp,.prow .cb,.prow .rm{grid-column:auto}}
+.toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#e9f6ff;color:#04213d;border-radius:10px;padding:10px 16px;font-size:14px;z-index:30;box-shadow:0 6px 20px #0008;max-width:90vw}
+.toast[hidden]{display:none}
+.scroll{overflow-x:auto}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid #ffffff14}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mut);font-size:12px}.stack td:empty{display:none}header.top .proj{display:none}.ctab thead{display:none}.ctab tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;column-gap:8px;padding:10px 0;border-bottom:1px solid #ffffff14}.ctab td{border:0;padding:2px 0}.ctab td:nth-child(1){grid-column:1/4;grid-row:1}.ctab td:nth-child(2){grid-column:4;grid-row:1;text-align:right;font-weight:600}.ctab td:nth-child(3){grid-column:1/4;grid-row:2}.ctab td:nth-child(4){grid-column:4;grid-row:2;text-align:right;font-weight:600}.ctab td:nth-child(3)::before{content:'↳ ';color:var(--mut)}.ctab td:nth-child(5){grid-row:3;grid-column:1}.ctab td:nth-child(6){grid-row:3;grid-column:2}.ctab td:nth-child(7){grid-row:3;grid-column:3/5;text-align:right}.ctab td br{display:none}.ctab td .note{margin-left:6px}}
+@media(prefers-reduced-motion:no-preference){.dev{transition:outline-color .2s,opacity .2s}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top">
+  <h1>랙맵</h1>
+  <span class="proj" id="projName"></span>
+  <span class="st" id="st">저장됨</span>
+</header>
+<main>
+  <section id="v-racks"></section>
+  <section id="v-topo" hidden>
+    <div class="bar">
+      <select id="tfilter" class="grow" aria-label="랙 필터"></select>
+      <button class="btn ghost sm" id="zOut" aria-label="축소">−</button>
+      <button class="btn ghost sm" id="zFit">맞춤</button>
+      <button class="btn ghost sm" id="zIn" aria-label="확대">+</button>
+      <button class="btn ghost sm" id="tPorts" aria-pressed="false">포트명 표시</button>
+      <button class="btn ghost sm" id="tSvg">그림 저장</button>
+    </div>
+    <div class="topo" id="topo"></div>
+    <div class="legend" id="legend"></div>
+    <div id="tinfo"></div>
+  </section>
+  <section id="v-cables" hidden>
+    <div class="bar">
+      <input id="cq" class="grow" type="search" placeholder="장비·포트·케이블 라벨 검색" aria-label="케이블 검색">
+      <select id="crole" aria-label="용도 필터" style="width:auto"></select>
+    </div>
+    <p class="note" id="csum"></p>
+    <table class="ctab"><thead><tr><th>A 장비</th><th>A 포트</th><th>B 장비</th><th>B 포트</th><th>용도</th><th>속도</th><th>케이블</th></tr></thead><tbody id="ctb"></tbody></table>
+  </section>
+  <section id="v-data" hidden></section>
+</main>
+<nav class="tabs" aria-label="화면">
+  <button data-nav="racks" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="2.5" width="14" height="19" rx="2"/><path d="M8 7h8M8 11h8M8 15h8"/></svg>랙 실장도</button>
+  <button data-nav="topo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="2.5" width="6" height="4.5" rx="1"/><rect x="2.5" y="17" width="6" height="4.5" rx="1"/><rect x="15.5" y="17" width="6" height="4.5" rx="1"/><path d="M12 7v4M5.5 17v-3h13v3"/></svg>구성도</button>
+  <button data-nav="cables"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="1.5"/><circle cx="16" cy="12" r="1.5"/><circle cx="10" cy="18" r="1.5"/></svg>결선표</button>
+  <button data-nav="data"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v13c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-13M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/></svg>데이터</button>
+</nav>
+<div class="sheet" id="sheet" hidden><div class="sheet-in" role="dialog" aria-modal="true" id="sheetIn"></div></div>
+<div class="toast" id="toast" hidden></div>
+<input type="file" id="fileIn" accept=".json,application/json" hidden>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const KEY='rackmap.v1', UH=26;
+const TYPES={server:['서버','#8fd3ff'],storage:['스토리지','#ffc857'],switch:['스위치','#ff5c8a'],router:['라우터/L3','#ff9ec0'],firewall:['방화벽','#ff9f6b'],lb:['L4/로드밸런서','#f7a8ff'],patch:['패치패널','#9aa7b8'],other:['기타','#b9a5ff']};
+const ROLES={svc:['서비스','#8fd3ff'],up:['업링크','#ff5c8a'],mgmt:['관리/IPMI','#7be0a6'],stor:['스토리지','#ffc857'],ha:['HA/피어','#b9a5ff'],etc:['기타','#9aa7b8']};
+const SPEEDS=['','1G','10G','25G','40G','100G','FC 16G','FC 32G'];
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10);
+let S, memOnly=false, view='racks', query='', zoom=0, showPorts=false, sel='', editRows=[], editDev=null, dl=null;
+
+/* ---------- 저장 ---------- */
+function load(){try{const t=localStorage.getItem(KEY);if(t){const o=JSON.parse(t);if(o&&Array.isArray(o.racks))return o}}catch(e){memOnly=true}return null}
+function save(){S.meta.saved=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));memOnly=false}catch(e){memOnly=true}status()}
+function status(){const st=$('#st');if(memOnly){st.textContent='⚠ 임시 저장(백업 필요)';st.className='st warn'}else{const d=new Date(S.meta.saved||Date.now());st.textContent='저장됨 '+d.toTimeString().slice(0,5);st.className='st'}$('#projName').textContent=S.meta.project||''}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+
+function sample(){
+  const A={id:uid(),name:'A01',loc:'3층 전산실 A열',h:42,note:''},B={id:uid(),name:'A02',loc:'3층 전산실 A열',h:42,note:''};
+  const D=(rack,u,size,name,type,model,o={})=>({id:uid(),rackId:rack.id,u,size,name,type,model,serial:'',ip:'',bmc:'',dest:'',note:'',checked:false,...o});
+  const pp=D(A,42,1,'PP-A01','patch','24P Cat6 패치패널'),c1=D(A,41,1,'SW-CORE-01','switch','Cisco Nexus 93180YC-FX',{ip:'10.0.0.2',checked:true}),m1=D(A,40,1,'SW-MGMT-01','switch','Cisco C9300-48T',{ip:'10.0.0.10'}),fw=D(A,38,1,'FW-01','firewall','FortiGate 600F',{ip:'10.0.0.1',checked:true}),
+  w1=D(A,20,1,'WEB-01','server','Dell PowerEdge R650',{ip:'10.10.1.11',bmc:'10.0.9.11',dest:'B동 C03 U20',checked:true}),w2=D(A,19,1,'WEB-02','server','Dell PowerEdge R650',{ip:'10.10.1.12',bmc:'10.0.9.12'}),db=D(A,14,2,'DB-01','server','Dell PowerEdge R750',{ip:'10.10.2.21',bmc:'10.0.9.21'}),
+  c2=D(B,41,1,'SW-CORE-02','switch','Cisco Nexus 93180YC-FX',{ip:'10.0.0.3'}),st=D(B,30,2,'STG-01','storage','NetApp AFF A250',{ip:'10.10.3.31'}),ap=D(B,20,2,'APP-01','server','HPE ProLiant DL380 Gen10 Plus',{ip:'10.10.1.31',bmc:'10.0.9.31'});
+  let n=0;const L=(a,ap_,b,bp,role,speed,bx='')=>({id:uid(),ad:a.id,ap:ap_,bd:b?b.id:'',bp:bp||'',bx,role,speed,cable:'C-'+String(++n).padStart(4,'0')});
+  const links=[L(fw,'port1',null,'','up','1G','ISP 회선 #1'),L(fw,'port3',c1,'Eth1/48','up','10G'),L(c1,'Eth1/53',c2,'Eth1/53','ha','100G'),L(c1,'Eth1/47',m1,'Te1/1/1','up','10G'),
+  L(w1,'NIC1-P1',c1,'Eth1/1','svc','25G'),L(w1,'NIC1-P2',c2,'Eth1/1','svc','25G'),L(w2,'NIC1-P1',c1,'Eth1/2','svc','25G'),L(w2,'NIC1-P2',c2,'Eth1/2','svc','25G'),
+  L(db,'NIC1-P1',c1,'Eth1/3','svc','25G'),L(db,'NIC1-P2',c2,'Eth1/3','svc','25G'),L(ap,'NIC1-P1',c1,'Eth1/4','svc','25G'),L(ap,'NIC1-P2',c2,'Eth1/4','svc','25G'),
+  L(st,'e0a',c1,'Eth1/10','stor','25G'),L(st,'e0b',c2,'Eth1/10','stor','25G'),
+  L(w1,'iDRAC',m1,'Gi1/0/1','mgmt','1G'),L(w2,'iDRAC',m1,'Gi1/0/2','mgmt','1G'),L(db,'iDRAC',m1,'Gi1/0/3','mgmt','1G'),L(ap,'iLO',m1,'Gi1/0/4','mgmt','1G'),L(st,'e0M',m1,'Gi1/0/5','mgmt','1G'),L(db,'NIC2-P1',null,'','svc','25G')];
+  return {v:1,meta:{project:'서버 이전 실사 (예시)',sample:true,saved:Date.now()},racks:[A,B],devices:[pp,c1,m1,fw,w1,w2,db,c2,st,ap],links};
+}
+S=load()||sample();
+
+/* ---------- 헬퍼 ---------- */
+const dev=id=>S.devices.find(d=>d.id===id);
+const rack=id=>S.racks.find(r=>r.id===id);
+const rackIdx=id=>{const i=S.racks.findIndex(r=>r.id===id);return i<0?999:i};
+const dname=d=>d?(d.name||'(이름 없음)'):'';
+const where=d=>{const r=rack(d.rackId);return r?`${r.name} · U${d.u}${d.size>1?'–'+(d.u+d.size-1):''}`:'미배치'};
+function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2600)}
+const opts=(o,v)=>Object.entries(o).map(([k,[l]])=>`<option value="${k}"${k===v?' selected':''}>${esc(l)}</option>`).join('');
+function twoTap(btn,fn,msg='한 번 더 누르면 실행'){if(btn.dataset.arm){fn();return}const old=btn.textContent;btn.dataset.arm=1;btn.textContent=msg;setTimeout(()=>{if(btn.isConnected){delete btn.dataset.arm;btn.textContent=old}},3500)}
+const match=d=>{if(!query)return false;const q=query.toLowerCase();return [d.name,d.model,d.serial,d.ip,d.bmc,d.note].some(x=>String(x||'').toLowerCase().includes(q))};
+
+/* ---------- 랙 실장도 ---------- */
+function rackHTML(r){
+  const H=+r.h||42, ds=S.devices.filter(d=>d.rackId===r.id), occ=new Set();
+  ds.forEach(d=>{for(let i=0;i<d.size;i++)occ.add(d.u+i)});
+  let rows='';
+  for(let u=H;u>=1;u--)rows+=`<div class="u" style="top:${(H-u)*UH}px"><span>${u}</span>${occ.has(u)?'':`<button class="slot" data-add="${r.id}" data-u="${u}" aria-label="${u}U에 장비 추가">+ 추가</button>`}</div>`;
+  const blocks=ds.map(d=>{const top=(H-(d.u+d.size-1))*UH,c=(TYPES[d.type]||TYPES.other)[1];const cls=['dev',d.size>1?'tall':'',query?(match(d)?'hit':'dim'):''].join(' ');
+    return `<button class="${cls}" data-dev="${d.id}" style="top:${top+2}px;height:${d.size*UH-4}px;--c:${c}"><b>${esc(dname(d))}</b><i>${esc(d.model)}</i>${d.checked?'<em>확인</em>':''}</button>`}).join('');
+  const used=[...occ].filter(u=>u>=1&&u<=H).length;
+  return `<section class="rack"><header><div><h3>${esc(r.name)}</h3><p>${esc(r.loc)}${r.loc?' · ':''}${used}/${H}U · ${ds.length}대</p></div><button class="btn ghost sm" data-rack="${r.id}">랙 편집</button></header><div class="rk" style="height:${H*UH+4}px">${rows}${blocks}</div></section>`;
+}
+function renderRacks(){
+  const total=S.devices.length, ok=S.devices.filter(d=>d.checked).length, loose=S.devices.filter(d=>!rack(d.rackId));
+  $('#v-racks').innerHTML=`
+  ${S.meta.sample?`<div class="banner">지금 보이는 것은 예시 데이터입니다. <button class="btn sm" data-act="clearSample">예시 지우고 시작</button></div>`:''}
+  <div class="bar">
+    <input class="grow" type="search" id="rq" placeholder="호스트명·모델·IP·시리얼 찾기" value="${esc(query)}" aria-label="장비 검색">
+    <button class="btn" data-act="newDev">+ 장비</button>
+    <button class="btn ghost" data-act="newRack">+ 랙</button>
+  </div>
+  <div class="bar note"><span>실사 확인 ${ok}/${total}대</span><span class="meter"><i style="width:${total?ok/total*100:0}%"></i></span><span>빈 U를 누르면 그 위치에 장비 추가</span></div>
+  ${S.racks.length?`<div class="racks">${S.racks.map(rackHTML).join('')}</div>`:`<div class="empty">아직 랙이 없습니다.<br><br><button class="btn" data-act="newRack">첫 랙 추가</button></div>`}
+  ${loose.length?`<div class="loose"><h3>랙 미배치 장비 ${loose.length}대</h3><div class="chips">${loose.map(d=>`<button class="chip" data-dev="${d.id}">${esc(dname(d))}</button>`).join('')}</div></div>`:''}`;
+  const rq=$('#rq');rq.addEventListener('input',()=>{query=rq.value.trim();const pos=rq.selectionStart;renderRacks();const n=$('#rq');n.focus();n.setSelectionRange(pos,pos);const h=document.querySelector('.dev.hit');if(h&&query)h.scrollIntoView({block:'nearest',inline:'center'})});
+}
+
+/* ---------- 시트: 랙 ---------- */
+function openSheet(html){$('#sheetIn').innerHTML=html;$('#sheet').hidden=false;document.body.style.overflow='hidden'}
+function closeSheet(){$('#sheet').hidden=true;document.body.style.overflow='';editDev=null}
+function openRack(id){
+  const r=id?rack(id):{id:'',name:'',loc:'',h:42,note:''};
+  openSheet(`<h2>${id?'랙 편집':'랙 추가'}</h2>
+  <div class="grid2"><label class="f"><span>랙 번호/이름 *</span><input id="r_name" value="${esc(r.name)}" placeholder="예: A01"></label>
+  <label class="f"><span>높이 (U)</span><input id="r_h" type="number" inputmode="numeric" min="1" max="60" value="${esc(r.h)}"></label></div>
+  <label class="f" style="margin-top:10px"><span>위치 (층·전산실·열)</span><input id="r_loc" value="${esc(r.loc)}" placeholder="예: 3층 전산실 A열"></label>
+  <label class="f" style="margin-top:10px"><span>메모</span><textarea id="r_note">${esc(r.note)}</textarea></label>
+  <div class="err" id="err"></div>
+  <div class="row">${id?`<button class="btn danger left" data-act="delRack" data-id="${id}">랙 삭제</button>`:''}<button class="btn ghost" data-act="close">취소</button><button class="btn" data-act="saveRack" data-id="${id}">저장</button></div>`);
+  setTimeout(()=>$('#r_name').focus(),50);
+}
+function saveRack(id){
+  const name=$('#r_name').value.trim(),h=parseInt($('#r_h').value,10)||42;
+  if(!name){$('#err').textContent='랙 번호를 입력하세요.';return}
+  if(S.racks.some(r=>r.name===name&&r.id!==id)){$('#err').textContent='같은 이름의 랙이 이미 있습니다.';return}
+  if(id){const over=S.devices.filter(d=>d.rackId===id&&d.u+d.size-1>h);if(over.length){$('#err').textContent=`${h}U보다 위에 장비가 있습니다: ${over.map(dname).join(', ')}`;return}}
+  const r=id?rack(id):{id:uid()};Object.assign(r,{name,h,loc:$('#r_loc').value.trim(),note:$('#r_note').value});
+  if(!id)S.racks.push(r);
+  S.racks.sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}));
+  save();closeSheet();render();
+}
+
+/* ---------- 시트: 장비 ---------- */
+function openDev(id,rackId,u){
+  const d=id?{...dev(id)}:{id:'',rackId:rackId||(S.racks[0]?.id||''),u:u||1,size:1,name:'',type:'server',model:'',serial:'',ip:'',bmc:'',dest:'',note:'',checked:false};
+  editDev=d;
+  editRows=id?S.links.filter(l=>l.ad===id||l.bd===id).map(l=>l.ad===id?{...l,bd:l.bd||(l.bx?'__ext':'')}:{id:l.id,ad:id,ap:l.bp,bd:l.ad,bp:l.ap,bx:'',role:l.role,speed:l.speed,cable:l.cable}):[];
+  openSheet(`<h2>${id?esc(dname(d)):'장비 추가'}</h2>
+  <div class="grid2">
+    <label class="f"><span>호스트명 *</span><input id="d_name" value="${esc(d.name)}" placeholder="예: WEB-01" autocapitalize="characters"></label>
+    <label class="f"><span>종류</span><select id="d_type">${opts(TYPES,d.type)}</select></label>
+    <label class="f"><span>랙</span><select id="d_rack"><option value="">미배치</option>${S.racks.map(r=>`<option value="${r.id}"${r.id===d.rackId?' selected':''}>${esc(r.name)}</option>`).join('')}</select></label>
+    <label class="f"><span>시작 U (아래쪽)</span><input id="d_u" type="number" inputmode="numeric" min="1" value="${esc(d.u)}"></label>
+    <label class="f"><span>높이 (U)</span><input id="d_size" type="number" inputmode="numeric" min="1" max="20" value="${esc(d.size)}"></label>
+    <label class="f"><span>모델</span><input id="d_model" value="${esc(d.model)}" placeholder="예: Dell R650" list="modelList"></label>
+    <label class="f"><span>시리얼</span><input id="d_serial" value="${esc(d.serial)}" autocapitalize="characters"></label>
+    <label class="f"><span>서비스 IP</span><input id="d_ip" value="${esc(d.ip)}" inputmode="decimal"></label>
+    <label class="f"><span>IPMI/iDRAC/iLO IP</span><input id="d_bmc" value="${esc(d.bmc)}" inputmode="decimal"></label>
+    <label class="f"><span>이전 후 위치</span><input id="d_dest" value="${esc(d.dest)}" placeholder="예: B동 C03 U20"></label>
+  </div>
+  <datalist id="modelList">${[...new Set(S.devices.map(x=>x.model).filter(Boolean))].map(m=>`<option value="${esc(m)}">`).join('')}</datalist>
+  <label class="f" style="margin-top:10px"><span>메모 (전원·PSU·특이사항)</span><textarea id="d_note">${esc(d.note)}</textarea></label>
+  <label style="display:flex;align-items:center;gap:10px;margin-top:10px;min-height:44px"><input type="checkbox" id="d_ok" style="width:22px;height:22px;min-height:0"${d.checked?' checked':''}> 현장 실사 확인 완료</label>
+  <div class="ports"><h3>NIC 포트 · 업링크 <span class="note" id="pcount"></span></h3>
+    <div id="prows"></div>
+    <div class="bar"><button class="btn ghost sm" data-act="addPort">+ 포트 1개</button><button class="btn ghost sm" data-act="addNic">+ NIC 2포트</button><button class="btn ghost sm" data-act="addBmc">+ 관리 포트</button></div>
+  </div>
+  <div class="err" id="err"></div>
+  <div class="row">${id?`<button class="btn danger left" data-act="delDev" data-id="${id}">장비 삭제</button>`:''}<button class="btn ghost" data-act="close">취소</button><button class="btn" data-act="saveDev">저장</button></div>`);
+  renderPorts();
+  if(!id)setTimeout(()=>$('#d_name').focus(),50);
+}
+function peerOptions(sel){
+  const self=editDev?.id;
+  const others=S.devices.filter(d=>d.id!==self).sort((a,b)=>rackIdx(a.rackId)-rackIdx(b.rackId)||b.u-a.u);
+  return `<option value="">미연결</option><option value="__ext"${sel==='__ext'?' selected':''}>외부/미등록 장비</option>`+others.map(d=>`<option value="${d.id}"${d.id===sel?' selected':''}>${esc((rack(d.rackId)?.name||'미배치')+' · '+dname(d))}</option>`).join('');
+}
+function renderPorts(){
+  const box=$('#prows');if(!box)return;
+  box.innerHTML=editRows.length?editRows.map((r,i)=>{
+    const known=r.bd&&r.bd!=='__ext'?[...new Set(S.links.flatMap(l=>l.ad===r.bd?[l.ap]:l.bd===r.bd?[l.bp]:[]).filter(Boolean))]:[];
+    return `<div class="prow">
+    <input data-i="${i}" data-k="ap" value="${esc(r.ap)}" placeholder="내 포트 (NIC1-P1)" aria-label="내 포트">
+    <select data-i="${i}" data-k="role" aria-label="용도">${opts(ROLES,r.role)}</select>
+    <select data-i="${i}" data-k="speed" aria-label="속도">${SPEEDS.map(s=>`<option${s===r.speed?' selected':''} value="${s}">${s||'속도'}</option>`).join('')}</select>
+    <select class="peer" data-i="${i}" data-k="bd" aria-label="상대 장비">${peerOptions(r.bd)}</select>
+    ${r.bd==='__ext'?`<input class="pp" data-i="${i}" data-k="bx" value="${esc(r.bx)}" placeholder="외부 장비명" aria-label="외부 장비명">`:`<input class="pp" data-i="${i}" data-k="bp" value="${esc(r.bp)}" placeholder="상대 포트" aria-label="상대 포트" list="dl${i}"${r.bd?'':' disabled'}><datalist id="dl${i}">${known.map(p=>`<option value="${esc(p)}">`).join('')}</datalist>`}
+    <input class="cb" data-i="${i}" data-k="cable" value="${esc(r.cable)}" placeholder="케이블 라벨" aria-label="케이블 라벨">
+    <div class="rm"><button class="btn danger sm" data-act="rmPort" data-i="${i}" aria-label="포트 삭제">삭제</button></div></div>`}).join(''):'<p class="note">등록된 포트가 없습니다. 아래 버튼으로 추가하세요.</p>';
+  const c=editRows.filter(r=>r.bd).length;$('#pcount').textContent=editRows.length?`${editRows.length}개 · 연결 ${c}`:'';
+}
+function addPorts(list){list.forEach(([ap,role,speed])=>editRows.push({id:uid(),ad:editDev.id,ap,bd:'',bp:'',bx:'',role,speed,cable:''}));renderPorts()}
+function nextNic(){let n=1;while(editRows.some(r=>r.ap===`NIC${n}-P1`))n++;return n}
+function saveDev(){
+  const v=k=>$('#d_'+k).value.trim();
+  const name=v('name'),rackId=$('#d_rack').value,u=parseInt(v('u'),10),size=parseInt(v('size'),10)||1,err=$('#err');
+  if(!name){err.textContent='호스트명을 입력하세요.';return}
+  if(rackId){const r=rack(rackId);
+    if(!(u>=1)){err.textContent='시작 U를 1 이상으로 입력하세요.';return}
+    if(u+size-1>(+r.h||42)){err.textContent=`${r.name} 랙은 ${r.h}U까지입니다.`;return}
+    const clash=S.devices.find(d=>d.rackId===rackId&&d.id!==editDev.id&&u<=d.u+d.size-1&&d.u<=u+size-1);
+    if(clash){err.textContent=`U${clash.u}${clash.size>1?'–'+(clash.u+clash.size-1):''}에 ${dname(clash)}이(가) 있어 겹칩니다.`;return}}
+  const isNew=!editDev.id;const id=editDev.id||uid();
+  const d=isNew?{id}:dev(id);
+  Object.assign(d,{name,type:$('#d_type').value,rackId,u:u||1,size,model:v('model'),serial:v('serial'),ip:v('ip'),bmc:v('bmc'),dest:v('dest'),note:$('#d_note').value,checked:$('#d_ok').checked});
+  if(isNew)S.devices.push(d);
+  S.links=S.links.filter(l=>l.ad!==id&&l.bd!==id);
+  editRows.filter(r=>r.ap||r.bd).forEach(r=>{const ext=r.bd==='__ext';S.links.push({id:r.id||uid(),ad:id,ap:r.ap,bd:ext?'':r.bd,bp:ext?'':r.bp,bx:ext?(r.bx||'외부'):'',role:r.role,speed:r.speed,cable:r.cable})});
+  if(S.meta.sample&&isNew)S.meta.sample=false;
+  save();closeSheet();render();toast(isNew?'장비를 추가했습니다':'저장했습니다');
+}
+
+/* ---------- 구성도 ---------- */
+function topoData(){
+  const f=$('#tfilter').value;let devs=S.devices.filter(d=>d.type!=='patch'),links=S.links.filter(l=>l.bd||l.bx);
+  if(f){const inR=new Set(S.devices.filter(d=>d.rackId===f).map(d=>d.id));links=links.filter(l=>inR.has(l.ad)||inR.has(l.bd));const keep=new Set(inR);links.forEach(l=>{keep.add(l.ad);l.bd&&keep.add(l.bd)});devs=S.devices.filter(d=>keep.has(d.id))}
+  else{const linked=new Set(links.flatMap(l=>[l.ad,l.bd]));devs=devs.filter(d=>d.type!=='patch'||linked.has(d.id))}
+  const tierOf=d=>({firewall:1,router:1,lb:1,switch:2}[d.type]??3);
+  const tiers=[[],[],[],[]];
+  [...new Set(links.filter(l=>!l.bd).map(l=>l.bx))].forEach(x=>tiers[0].push({id:'x:'+x,label:x,sub:'외부',c:'#cfe3f5',ext:1}));
+  devs.slice().sort((a,b)=>rackIdx(a.rackId)-rackIdx(b.rackId)||b.u-a.u).forEach(d=>tiers[tierOf(d)].push({id:d.id,label:dname(d),sub:where(d),c:(TYPES[d.type]||TYPES.other)[1],d}));
+  return {tiers:tiers.filter(t=>t.length),links};
+}
+function topoSVG(forExport){
+  const {tiers,links}=topoData();
+  if(!tiers.length)return '';
+  const NW=168,NH=52,GX=22,GY=150,PAD=40;
+  const maxN=Math.max(...tiers.map(t=>t.length)),W=Math.max(maxN*(NW+GX)-GX+PAD*2,400),H=tiers.length*NH+(tiers.length-1)*GY+PAD*2;
+  const pos={};
+  tiers.forEach((t,ti)=>{const tw=t.length*(NW+GX)-GX,x0=(W-tw)/2;t.forEach((n,i)=>{pos[n.id]={x:x0+i*(NW+GX),y:PAD+ti*(NH+GY),n,top:[],bot:[]}})});
+  const E=links.map(l=>{const a=pos[l.ad],b=pos[l.bd||('x:'+l.bx)];if(!a||!b)return null;
+    let sa,sb;if(a.y===b.y){sa='top';sb='top'}else if(a.y<b.y){sa='bot';sb='top'}else{sa='top';sb='bot'}
+    const e={l,a,b,sa,sb};a[sa].push({e,end:'a',ox:b.x});b[sb].push({e,end:'b',ox:a.x});return e}).filter(Boolean);
+  Object.values(pos).forEach(p=>['top','bot'].forEach(s=>{p[s].sort((m,n)=>m.ox-n.ox);p[s].forEach((m,k)=>{m.e[m.end+'x']=p.x+NW*(k+1)/(p[s].length+1);m.e[m.end+'k']=p[s].length>3?(k%3)*13:0;m.e[m.end+'y']=s==='top'?p.y:p.y+NH})}));
+  const hl=sel&&!forExport;const on=e=>!hl||e.l.ad===sel||e.l.bd===sel||('x:'+e.l.bx)===sel&&!e.l.bd;
+  const near=new Set(hl?E.filter(on).flatMap(e=>[e.a.n.id,e.b.n.id]):[]);
+  let paths='',labels='';
+  E.forEach(e=>{const {ax,ay,bx,by}=e,c=(ROLES[e.l.role]||ROLES.etc)[1],o=on(e);
+    let d;if(e.sa==='top'&&e.sb==='top'){const lift=50+Math.abs(ax-bx)*.12;d=`M${ax},${ay} C${ax},${ay-lift} ${bx},${by-lift} ${bx},${by}`}
+    else{const my=(ay+by)/2;d=`M${ax},${ay} C${ax},${my} ${bx},${my} ${bx},${by}`}
+    paths+=`<path d="${d}" fill="none" stroke="${c}" stroke-width="${o&&hl?3:2}" opacity="${o?.95:.12}"${e.l.role==='mgmt'?' stroke-dasharray="6 5"':''}/>`;
+    if((showPorts||hl)&&o){const lab=(x,y,t,dir,k)=>t?`<text x="${x}" y="${y+dir*(14+k)}" text-anchor="middle" font-size="11" fill="#fff" stroke="#061a2e" stroke-width="3.5" paint-order="stroke">${esc(t)}</text>`:'';
+      const da=e.sa==='top'?-1:1,db=e.sb==='top'?-1:1;labels+=lab(ax,ay+da*2,e.l.ap,da,e.ak||0)+(e.l.bd?lab(bx,by+db*2,e.l.bp,db,e.bk||0):'')}});
+  const trunc=(s,n)=>s.length>n?s.slice(0,n-1)+'…':s;
+  const nodes=Object.values(pos).map(p=>{const n=p.n,dim=hl&&n.id!==sel&&!near.has(n.id);
+    return `<g data-node="${esc(n.id)}" style="cursor:pointer" opacity="${dim?.3:1}"><rect x="${p.x}" y="${p.y}" width="${NW}" height="${NH}" rx="8" fill="${n.ext?'#0b2238':'#123a62'}" stroke="${n.id===sel?'#ffc857':n.c}" stroke-width="${n.id===sel?3:1.5}"${n.ext?' stroke-dasharray="4 3"':''}/><rect x="${p.x}" y="${p.y}" width="6" height="${NH}" rx="3" fill="${n.c}"/><text x="${p.x+14}" y="${p.y+22}" font-size="14" font-weight="700" fill="#fff">${esc(trunc(n.label,17))}</text><text x="${p.x+14}" y="${p.y+40}" font-size="11.5" fill="#a9c3dc">${esc(trunc(n.sub,22))}</text></g>`}).join('');
+  const font=`font-family="Hanken Grotesk,-apple-system,Apple SD Gothic Neo,Noto Sans KR,Malgun Gothic,sans-serif"`;
+  return {W,H,svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" ${font} role="img" aria-label="네트워크 구성도">${forExport?`<rect width="${W}" height="${H}" fill="#061a2e"/>`:''}${paths}${nodes}${labels}</svg>`};
+}
+function renderTopo(){
+  const f=$('#tfilter'),cur=f.value;
+  f.innerHTML=`<option value="">전체 랙</option>`+S.racks.map(r=>`<option value="${r.id}"${r.id===cur?' selected':''}>${esc(r.name)} 기준 (연결된 장비 포함)</option>`).join('');
+  const box=$('#topo'),out=topoSVG(false);
+  if(!out){box.innerHTML=`<div class="empty" style="margin:16px">장비와 포트 연결을 입력하면 여기에 구성도가 그려집니다.</div>`;$('#tinfo').innerHTML='';return}
+  const fit=Math.max(.6,Math.min(1,(box.clientWidth-4)/out.W));const z=zoom||fit;const sl=box.scrollLeft,st=box.scrollTop,first=!box.querySelector('svg');
+  box.innerHTML=out.svg;const s=box.firstElementChild;s.style.width=out.W*z+'px';s.style.height=out.H*z+'px';box.style.height=Math.min(window.innerHeight*.68,out.H*z+4)+'px';
+  if(first)box.scrollLeft=(out.W*z-box.clientWidth)/2;else{box.scrollLeft=sl;box.scrollTop=st}
+  $('#legend').innerHTML=Object.values(ROLES).map(([l,c])=>`<span><i style="background:${c}"></i>${esc(l)}</span>`).join('')+Object.entries(TYPES).filter(([k])=>k!=='patch').map(([,[l,c]])=>`<span><i class="box" style="background:${c}"></i>${esc(l)}</span>`).join('');
+  renderInfo();
+}
+function renderInfo(){
+  const box=$('#tinfo');if(!sel){box.innerHTML='<p class="note">장비를 누르면 연결된 선만 강조되고 포트 목록이 표시됩니다.</p>';return}
+  const d=dev(sel),ls=S.links.filter(l=>d?(l.ad===sel||l.bd===sel):(!l.bd&&'x:'+l.bx===sel)).sort((x,y)=>String(x.ad===sel?x.ap:x.bp).localeCompare(String(y.ad===sel?y.ap:y.bp),'ko',{numeric:true}));
+  const row=l=>{const mine=l.ad===sel||!d,mp=mine?l.ap:l.bp,od=mine?(l.bd?dname(dev(l.bd)):l.bx||'미연결'):dname(dev(l.ad)),op=mine?l.bp:l.ap,[rl,rc]=ROLES[l.role]||ROLES.etc;
+    return `<li><span class="tag" style="background:${rc}">${esc(rl)}</span><b>${esc(d?mp:dname(dev(l.ad))+' '+l.ap)}</b> → ${esc(d?od:'')}${op&&d?' '+esc(op):''}<span class="note">${esc(l.speed)} ${esc(l.cable)}</span></li>`};
+  box.innerHTML=`<div class="info"><div class="bar" style="margin-bottom:6px"><h3 class="grow" style="margin:0">${esc(d?dname(d):sel.slice(2))}</h3>${d?`<button class="btn sm" data-dev="${d.id}">편집</button>`:''}<button class="btn ghost sm" data-act="unsel">선택 해제</button></div>
+  ${d?`<p class="note" style="margin:0 0 8px">${esc(where(d))} · ${esc(d.model)}${d.ip?' · '+esc(d.ip):''}${d.dest?' · 이전 후 '+esc(d.dest):''}</p>`:''}<ul>${ls.map(row).join('')||'<li class="note">연결 없음</li>'}</ul></div>`;
+}
+
+/* ---------- 결선표 ---------- */
+function renderCables(){
+  const cr=$('#crole'),cv=cr.value;cr.innerHTML=`<option value="">모든 용도</option>`+opts(ROLES,cv);
+  const q=$('#cq').value.trim().toLowerCase();
+  const rows=S.links.map(l=>{const a=dev(l.ad),b=dev(l.bd);return {l,a,b,an:dname(a),bn:b?dname(b):(l.bx||'미연결'),ar:a?where(a):'',br:b?where(b):''}})
+    .filter(r=>(!cv||r.l.role===cv)&&(!q||[r.an,r.bn,r.l.ap,r.l.bp,r.l.cable,r.ar,r.br].join(' ').toLowerCase().includes(q)))
+    .sort((x,y)=>rackIdx(x.a?.rackId)-rackIdx(y.a?.rackId)||x.an.localeCompare(y.an,'ko',{numeric:true})||String(x.l.ap).localeCompare(String(y.l.ap),'ko',{numeric:true}));
+  $('#csum').textContent=`${rows.length}개 결선 · 미연결 포트 ${S.links.filter(l=>!l.bd&&!l.bx).length}개`;
+  $('#ctb').innerHTML=rows.map(r=>{const [rl,rc]=ROLES[r.l.role]||ROLES.etc;return `<tr data-dev="${r.l.ad}"><td><b>${esc(r.an)}</b><br><span class="note">${esc(r.ar)}</span></td><td class="mono">${esc(r.l.ap)}</td><td><b>${esc(r.bn)}</b><br><span class="note">${esc(r.br)}</span></td><td class="mono">${esc(r.l.bp)}</td><td><span class="tag" style="background:${rc}">${esc(rl)}</span></td><td class="mono">${esc(r.l.speed)}</td><td class="mono">${esc(r.l.cable)}</td></tr>`}).join('')||`<tr><td colspan="7" class="note">결선이 없습니다.</td></tr>`;
+}
+
+/* ---------- 데이터 ---------- */
+function renderData(){
+  const n=S.links.filter(l=>l.bd||l.bx).length,sz=new Blob([JSON.stringify(S)]).size;
+  $('#v-data').innerHTML=`
+  <div class="stats"><div><b>${S.racks.length}</b><span>랙</span></div><div><b>${S.devices.length}</b><span>장비</span></div><div><b>${n}</b><span>결선</span></div><div><b>${S.devices.filter(d=>d.checked).length}</b><span>실사 확인</span></div></div>
+  <label class="f" style="margin-bottom:14px"><span>프로젝트 이름</span><input id="pname" value="${esc(S.meta.project)}" placeholder="예: 본사 전산실 → IDC 이전"></label>
+  <div class="cards">
+    <div class="card"><h3>백업 · 다른 기기로 옮기기</h3><p>데이터는 이 기기의 브라우저 안에만 저장됩니다(${(sz/1024).toFixed(1)} KB). 작업이 끝날 때마다 JSON 파일로 백업하고, 태블릿·PC에서는 그 파일을 불러오면 같은 화면을 볼 수 있습니다.</p>
+      <div class="bar"><button class="btn" data-act="exportJson">JSON 백업 저장</button><button class="btn ghost" data-act="importJson">JSON 불러오기</button><button class="btn ghost" data-act="copyJson">JSON 복사</button></div></div>
+    <div class="card"><h3>엑셀용 내보내기</h3><p>장비 목록과 결선표를 CSV로 저장합니다. 엑셀에서 한글이 깨지지 않게 저장됩니다.</p>
+      <div class="bar"><button class="btn ghost" data-act="csvDev">장비 CSV</button><button class="btn ghost" data-act="csvLink">결선 CSV</button></div></div>
+    <div class="card"><h3>붙여넣어 불러오기</h3><p>파일 대신 복사한 JSON 텍스트를 붙여넣어 불러올 수도 있습니다. 현재 데이터는 대체됩니다.</p>
+      <textarea id="pasteBox" placeholder='{"v":1, ...}'></textarea><div class="bar" style="margin-top:8px"><button class="btn ghost" data-act="pasteImport">붙여넣은 내용 불러오기</button></div></div>
+    <div class="card"><h3>초기화</h3><p>이 기기에 저장된 모든 랙·장비·결선을 지웁니다. 먼저 JSON 백업을 해 두세요.</p>
+      <div class="bar"><button class="btn ghost" data-act="loadSample">예시 데이터 보기</button><button class="btn danger" data-act="reset">전체 삭제</button></div></div>
+  </div>
+  <p class="note" style="margin-top:14px">${memOnly?'⚠ 이 화면에서는 브라우저 저장소를 쓸 수 없어 창을 닫으면 사라집니다. 반드시 JSON 백업을 저장하세요.':'마지막 저장: '+new Date(S.meta.saved||Date.now()).toLocaleString('ko-KR')}</p>`;
+  $('#pname').addEventListener('change',e=>{S.meta.project=e.target.value.trim();save()});
+}
+const stamp=()=>new Date().toISOString().slice(0,10).replace(/-/g,'');
+async function saveFile(name,text){
+  if(dl){try{await dl.save({filename:name,data:text});toast('저장했습니다: '+name)}catch(e){toast(e&&e.code==='declined'?'저장을 취소했습니다':'이 화면에서는 파일 저장이 안 됩니다. "JSON 복사"를 이용하세요')}return}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast('저장했습니다: '+name)}catch(e){toast('파일 저장 실패. "JSON 복사"를 이용하세요')}
+}
+const csv=rows=>'﻿'+rows.map(r=>r.map(v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
+function importObj(o){
+  if(!o||!Array.isArray(o.racks)||!Array.isArray(o.devices)||!Array.isArray(o.links))throw new Error('형식이 맞지 않습니다');
+  o.meta=o.meta||{};o.meta.sample=false;S=o;save();sel='';render();toast(`불러왔습니다: 랙 ${o.racks.length} · 장비 ${o.devices.length}`);
+}
+$('#fileIn').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>importObj(JSON.parse(t))).catch(err=>toast('불러오기 실패: '+err.message)).finally(()=>e.target.value='')});
+
+/* ---------- 이벤트 ---------- */
+const acts={
+  close:closeSheet,newRack:()=>openRack(''),newDev:()=>{if(!S.racks.length){openRack('');toast('먼저 랙을 추가하세요');return}openDev('')},
+  saveRack:b=>saveRack(b.dataset.id),saveDev,
+  delRack:b=>twoTap(b,()=>{const id=b.dataset.id;S.devices.forEach(d=>{if(d.rackId===id)d.rackId=''});S.racks=S.racks.filter(r=>r.id!==id);save();closeSheet();render();toast('랙을 삭제했습니다. 장비는 미배치로 옮겼습니다')}),
+  delDev:b=>twoTap(b,()=>{const id=b.dataset.id;S.devices=S.devices.filter(d=>d.id!==id);S.links=S.links.filter(l=>l.ad!==id&&l.bd!==id);if(sel===id)sel='';save();closeSheet();render();toast('장비를 삭제했습니다')}),
+  addPort:()=>addPorts([['', 'svc','']]),addNic:()=>{const n=nextNic();addPorts([[`NIC${n}-P1`,'svc','25G'],[`NIC${n}-P2`,'svc','25G']])},addBmc:()=>addPorts([[editDev?.type==='server'?'IPMI':'MGMT','mgmt','1G']]),
+  rmPort:b=>{editRows.splice(+b.dataset.i,1);renderPorts()},
+  clearSample:b=>twoTap(b,()=>{S={v:1,meta:{project:'',sample:false},racks:[],devices:[],links:[]};save();render()},'한 번 더 누르면 지웁니다'),
+  loadSample:b=>twoTap(b,()=>{S=sample();save();render();go('racks')},'현재 데이터가 대체됩니다 — 다시 누르기'),
+  reset:b=>twoTap(b,()=>{S={v:1,meta:{project:'',sample:false},racks:[],devices:[],links:[]};save();sel='';render();toast('모두 지웠습니다')},'정말 전체 삭제'),
+  exportJson:()=>saveFile(`rackmap-${stamp()}.json`,JSON.stringify(S,null,1)),
+  importJson:()=>$('#fileIn').click(),
+  copyJson:async()=>{try{await navigator.clipboard.writeText(JSON.stringify(S));toast('JSON을 복사했습니다. 메모·메신저에 붙여넣어 보관하세요')}catch(e){$('#pasteBox').value=JSON.stringify(S);$('#pasteBox').select();toast('아래 칸에 넣었습니다. 직접 복사하세요')}},
+  pasteImport:b=>{const t=$('#pasteBox').value.trim();if(!t){toast('붙여넣은 내용이 없습니다');return}twoTap(b,()=>{try{importObj(JSON.parse(t))}catch(e){toast('불러오기 실패: '+e.message)}},'현재 데이터 대체 — 다시 누르기')},
+  csvDev:()=>saveFile(`rackmap-장비-${stamp()}.csv`,csv([['랙','위치','시작U','높이U','호스트명','종류','모델','시리얼','서비스IP','관리IP','이전후위치','실사확인','메모'],...S.devices.slice().sort((a,b)=>rackIdx(a.rackId)-rackIdx(b.rackId)||b.u-a.u).map(d=>{const r=rack(d.rackId);return [r?.name||'미배치',r?.loc||'',d.u,d.size,d.name,(TYPES[d.type]||TYPES.other)[0],d.model,d.serial,d.ip,d.bmc,d.dest,d.checked?'O':'',d.note]})])),
+  csvLink:()=>saveFile(`rackmap-결선-${stamp()}.csv`,csv([['A랙','A장비','A포트','B랙','B장비','B포트','용도','속도','케이블'],...S.links.map(l=>{const a=dev(l.ad),b=dev(l.bd);return [rack(a?.rackId)?.name||'',dname(a),l.ap,b?rack(b.rackId)?.name||'':'',b?dname(b):(l.bx||'미연결'),l.bp,(ROLES[l.role]||ROLES.etc)[0],l.speed,l.cable]})])),
+  unsel:()=>{sel='';renderTopo()}
+};
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-act],[data-add],[data-dev],[data-rack],[data-nav],[data-node]');if(!t)return;
+  if(t.dataset.act){acts[t.dataset.act]?.(t);return}
+  if(t.dataset.nav){go(t.dataset.nav);return}
+  if(t.dataset.add){openDev('',t.dataset.add,+t.dataset.u);return}
+  if(t.dataset.rack){openRack(t.dataset.rack);return}
+  if(t.dataset.node){sel=sel===t.dataset.node?'':t.dataset.node;renderTopo();return}
+  if(t.dataset.dev){openDev(t.dataset.dev)}
+});
+$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden)closeSheet()});
+$('#sheetIn').addEventListener('input',e=>{const t=e.target;if(t.dataset.i==null)return;editRows[+t.dataset.i][t.dataset.k]=t.value});
+$('#sheetIn').addEventListener('change',e=>{const t=e.target;if(t.dataset.k==='bd'){const r=editRows[+t.dataset.i];r.bd=t.value;if(r.bd!=='__ext')r.bx='';if(!r.bd)r.bp='';renderPorts()}});
+$('#tfilter').addEventListener('change',()=>{sel='';zoom=0;renderTopo()});
+$('#zIn').addEventListener('click',()=>{const s=$('#topo svg');if(!s)return;zoom=Math.min(3,(zoom||s.clientWidth/s.viewBox.baseVal.width)*1.25);renderTopo()});
+$('#zOut').addEventListener('click',()=>{const s=$('#topo svg');if(!s)return;zoom=Math.max(.2,(zoom||s.clientWidth/s.viewBox.baseVal.width)/1.25);renderTopo()});
+$('#zFit').addEventListener('click',()=>{zoom=0;renderTopo()});
+$('#tPorts').addEventListener('click',e=>{showPorts=!showPorts;e.currentTarget.setAttribute('aria-pressed',showPorts);e.currentTarget.textContent=showPorts?'포트명 숨기기':'포트명 표시';renderTopo()});
+$('#tSvg').addEventListener('click',()=>{const o=topoSVG(true);if(o)saveFile(`rackmap-구성도-${stamp()}.svg`,o.svg)});
+$('#cq').addEventListener('input',renderCables);$('#crole').addEventListener('change',renderCables);
+const topoRO=new ResizeObserver(()=>{if(view==='topo'&&!zoom)renderTopo()});topoRO.observe($('#topo'));
+
+function go(v){view=v;['racks','topo','cables','data'].forEach(k=>{$('#v-'+k).hidden=k!==v;document.querySelector(`[data-nav="${k}"]`).setAttribute('aria-current',k===v?'page':'false')});render();window.scrollTo(0,0)}
+function render(){status();({racks:renderRacks,topo:renderTopo,cables:renderCables,data:renderData})[view]()}
+go('racks');
+
+if(window.claude&&window.claude.use){window.claude.use('downloads').then(x=>{dl=x}).catch(()=>{})}
+if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.claude){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+}
+</script>
+</body>
+</html>
