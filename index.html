@@ -250,6 +250,7 @@ const pushHist=(k,v)=>{v=String(v||'').trim();if(!v)return;const h=HIST[k];h.arr
 const idHist=HIST.id.arr;
 let portText=false;try{portText=localStorage.getItem('rackmap.porttext')==='1'}catch(e){}
 const pim=()=>portText?'text':'decimal';
+let tmodeUser=null;
 let rview='one', curId='', topoF=null, S=null, IX=null, curRack='', cLimit=300, memOnly=false, view='racks', query='', zoom=0, showPorts=false, sel='', editRows=[], editIps=[], editDev=null, dl=null;
 
 /* ---------- IP ---------- */
@@ -595,15 +596,17 @@ const TOPO_MAX=350;
 function topoData(f){
   let E=S.links.filter(l=>dev(l.ad)&&(l.uip||l.unk)).map(l=>{const i=linkInfo(l);return {l,a:i.a,b:i.b,kind:i.kind,aid:l.ad,bid:i.b?i.b.id:(l.uip?'x:'+ipKey(l.uip):'u:')}});
   let devs;
-  if(f){const sd=scopeSeed(f);E=E.filter(e=>sd.has(e.aid)||(e.b&&sd.has(e.b.id)));const keep=new Set(sd);E.forEach(e=>{keep.add(e.aid);e.b&&keep.add(e.b.id)});devs=[...keep].map(dev).filter(Boolean)}
+  if(f&&f.startsWith('k:')){const [idv,rid]=f.slice(2).split('|');const A=new Set(idDevs(idv).map(d=>d.id));const own=idDevs(idv).some(d=>d.rackId===rid);E=E.filter(e=>A.has(e.aid)&&(own?e.a.rackId===rid:(e.b&&e.b.rackId===rid)));const keep=new Set(idDevs(idv).filter(d=>d.rackId===rid).map(d=>d.id));E.forEach(e=>{keep.add(e.aid);e.b&&keep.add(e.b.id)});devs=[...keep].map(dev).filter(Boolean)}
+  else if(f){const sd=scopeSeed(f);E=E.filter(e=>sd.has(e.aid)||(e.b&&sd.has(e.b.id)));const keep=new Set(sd);E.forEach(e=>{keep.add(e.aid);e.b&&keep.add(e.b.id)});devs=[...keep].map(dev).filter(Boolean)}
   else{const linked=new Set(E.flatMap(e=>[e.aid,e.bid]));devs=S.devices.filter(d=>d.type!=='patch'||linked.has(d.id))}
-  if(devs.length>TOPO_MAX)return {tiers:[],E:[],tooBig:devs.length};
+  if(devs.length>4000)return {tiers:[],E:[],tooBig:devs.length};
   const tierOf=d=>({firewall:1,waf:1,router:1,lb:1,switch:2}[d.type]??3);
   const nodes={},agg=devs.filter(d=>tierOf(d)===3).length>40,aid=d=>agg&&tierOf(d)===3?'a:'+(d.rackId||'none'):d.id;
   devs.forEach(d=>{const id=aid(d);if(id.startsWith('a:')){const r=rack(d.rackId);if(!nodes[id])nodes[id]={id,label:r?'랙 '+r.name:'미배치 장비',sub:'눌러서 랙별 상세',sub2:'',n:0,c:'#8fd3ff',tier:3,rk:rackIdx(d.rackId),rid:d.rackId,u:0,agg:1};nodes[id].n++;nodes[id].sub2=`서버·장비 ${nodes[id].n}대`}else nodes[id]={id,label:dname(d),sub:where(d),sub2:ipsTxt(d),c:tcolor(d),tier:tierOf(d),rk:rackIdx(d.rackId),rid:d.rackId,u:d.u}});
   if(agg){const m=new Map();E.forEach(e=>{const a=aid(e.a),b=e.b?aid(e.b):e.bid;if(a===b)return;const k=a+'|'+b+'|'+e.kind;if(m.has(k))m.get(k).cnt++;else m.set(k,{...e,aid:a,bid:b,cnt:1})});E=[...m.values()]}
   E.forEach(e=>{if(!e.b&&!nodes[e.bid]){nodes[e.bid]=e.l.uip?{id:e.bid,label:e.l.uip,sub:'미등록 장비',sub2:'',c:'#9aa7b8',tier:9,rk:1000,ext:1,u:0}:{id:'u:',label:'업링크 확인불가',sub:'현장 확인 필요',sub2:'',c:'#ffc857',tier:9,rk:1001,ext:1,u:0}}});
   Object.values(nodes).filter(n=>n.tier===9).forEach(n=>{const src=E.filter(e=>e.bid===n.id).map(e=>nodes[e.aid]?.tier??3);n.tier=Math.max(0,Math.min(...src,3)-1)});
+  if(Object.keys(nodes).length>TOPO_MAX)return {tiers:[],E:[],tooBig:devs.length};
   const keys=[...new Set(Object.values(nodes).map(n=>n.tier))].sort((a,b)=>a-b);
   const tiers=keys.map(k=>Object.values(nodes).filter(n=>n.tier===k).sort((a,b)=>a.rk-b.rk||b.u-a.u||String(a.label).localeCompare(String(b.label))));
   return {tiers,E:E.filter(e=>nodes[e.aid]&&nodes[e.bid])};
@@ -639,8 +642,8 @@ const FONT=`font-family="Hanken Grotesk,-apple-system,'Apple SD Gothic Neo','Not
 function renderTopo(){
   if(topoF==null||(topoF&&!scopeValid(topoF)))topoF=defaultTopo();
   const md=topoF.startsWith('i:')?'i':topoF.startsWith('g:')?'g':'r';
-  $('#tmode').value=topoF?md:$('#tmode').value;
-  $('#tval').value=topoF?(md==='i'?idName(topoF.slice(2)):md==='g'?topoF.slice(2):rack(topoF)?.name||''):'';
+  const editing=tmodeUser!=null||document.activeElement===$('#tval');
+  if(!editing){$('#tmode').value=topoF?md:$('#tmode').value;$('#tval').value=topoF?(md==='i'?idName(topoF.slice(2)):md==='g'?topoF.slice(2):rack(topoF)?.name||''):''}
   $('#tval').placeholder={i:'아이디 입력',r:'랙 번호 입력',g:'위치 입력'}[$('#tmode').value];
   if(!topoF){$('#topo').innerHTML='<div class="empty" style="margin:16px">위에서 <b>아이디</b>, <b>랙 번호</b> 또는 <b>위치</b>를 입력하면 구성도가 그려집니다.</div>';$('#topo').style.height='';$('#tinfo').innerHTML='';return}
   const box=$('#topo'),out=topoSVG(topoF);
@@ -762,7 +765,7 @@ function openPdf(pre){
   </div>
   <div class="sec"><h3>포함할 내용</h3>
     <label class="opt"><input type="checkbox" id="pi_r" checked> 랙 실장도</label>
-    <label class="opt"><input type="checkbox" id="pi_t" checked> 네트워크 구성도 <span class="note">(랙 3개 이하면 실장도와 한 장에)</span></label>
+    <label class="opt"><input type="checkbox" id="pi_t" checked> 네트워크 구성도 <span class="note">(랙 3개 이하는 한 장에, 4개 이상은 전체 구성도 + 랙별로 한 장씩)</span></label>
     <label class="opt"><input type="checkbox" id="pi_d"> 장비 목록</label>
     <label class="opt"><input type="checkbox" id="pi_l"> NIC · 업링크 결선표</label>
   </div>
@@ -782,7 +785,7 @@ function pdfOpts(){
   if(m!=='id')racks.forEach(r=>devsIn(r.id).forEach(d=>seed.add(d.id)));
   const inc={r:$('#pi_r').checked,t:$('#pi_t').checked,d:$('#pi_d').checked,l:$('#pi_l').checked};
   const combo=inc.r&&inc.t&&racks.length<=3,nl=inc.l?S.links.filter(l=>seed.has(l.ad)).length:0;
-  const est=(combo?1:(inc.t?1:0)+(inc.r?Math.ceil(racks.length/4):0))+(inc.d?Math.ceil(seed.size/29):0)+(inc.l?Math.ceil(nl/29):0);
+  const est=(combo?1:inc.r&&inc.t?1+racks.length:(inc.t?1:0)+(inc.r?Math.ceil(racks.length/4):0))+(inc.d?Math.ceil(seed.size/29):0)+(inc.l?Math.ceil(nl/29):0);
   return {m,racks,seed,inc,title,f,hl,combo,est,err};
 }
 let busy=false;
@@ -792,6 +795,10 @@ async function makePdf(){
   try{
     const pages=[];
     if(o.combo)pages.push(comboPage(o.racks,o.f,o.title,o.hl));
+    else if(o.inc.r&&o.inc.t){
+      const p=topoPage(o.f,`${o.title} — 전체 구성도 (랙 ${o.racks.length}개)`);if(p)pages.push(p);
+      o.racks.forEach((r,i)=>pages.push(comboPage([r],o.m==='id'?`k:${o.title.replace(/^아이디 /,'')}|${r.id}`:r.id,`${o.title} · 랙 ${r.name} (${i+1}/${o.racks.length})`,o.hl)));
+    }
     else{if(o.inc.t){const p=topoPage(o.f,`${o.title} — 네트워크 구성도`);if(p)pages.push(p)}if(o.inc.r)pages.push(...rackPages(o.racks,o.hl,o.title))}
     if(o.inc.d)pages.push(...tablePages(`${o.title} — 장비 목록`,[['랙',.07],['U',.08],['아이디',.15],['IP',.21],['종류',.09],['모델',.16],['이전 후 위치',.17],['확인',.07]],devRows(o.seed)));
     if(o.inc.l)pages.push(...tablePages(`${o.title} — NIC · 업링크 결선표`,[['아이디',.14],['위치',.12],['NIC 포트',.11],['업링크 IP',.14],['업링크 장비',.26],['업링크 포트',.12],['비고',.11]],linkRows(o.seed)));
@@ -896,8 +903,8 @@ SI.addEventListener('change',async e=>{const t=e.target;
   if(t.dataset.k==='uip'||t.dataset.k==='up'){const i=+t.dataset.i,w=dupUplink(i),pin=document.querySelector(`[data-i="${i}"][data-k="up"]`);pin&&pin.classList.toggle('bad',!!w);if(w){await pop(dupMsg(editRows[i],w));pin&&pin.focus()}}});
 const scopeValid=f=>f.startsWith('i:')?idDevs(f.slice(2)).length>0:f.startsWith('g:')?S.racks.some(r=>grpKey(r)===f.slice(2)):!!rack(f);
 const defaultTopo=()=>rview==='id'&&curId&&idDevs(curId).length?'i:'+curId:(rack(curRack)?curRack:(defaultRack()||''));
-const setTopo=f=>{topoF=f;sel='';zoom=0;$('#topo').innerHTML='';renderTopo()};
-$('#tmode').addEventListener('change',e=>{$('#tval').value='';$('#tval').placeholder={i:'아이디 입력',r:'랙 번호 입력',g:'위치 입력'}[e.target.value];$('#tvList').innerHTML='';$('#tval').focus()});
+const setTopo=f=>{topoF=f;tmodeUser=null;sel='';zoom=0;$('#topo').innerHTML='';renderTopo()};
+$('#tmode').addEventListener('change',e=>{tmodeUser=e.target.value;$('#tval').value='';$('#tval').placeholder={i:'아이디 입력',r:'랙 번호 입력',g:'위치 입력'}[e.target.value];$('#tvList').innerHTML='';$('#tval').focus()});
 $('#tval').addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase(),m=$('#tmode').value;if(!q){$('#tvList').innerHTML='';return}
   const list=m==='i'?[...ix().NM.values()].filter(x=>x.name.toLowerCase().includes(q)).slice(0,30).map(x=>x.name):m==='r'?S.racks.filter(r=>String(r.name).toLowerCase().includes(q)).slice(0,30).map(r=>r.name):groups().map(g=>g[0]).filter(k=>k.toLowerCase().includes(q)).slice(0,30);
   $('#tvList').innerHTML=list.map(v=>`<option value="${esc(v)}">`).join('')});
