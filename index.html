@@ -21,6 +21,7 @@
    LAYOUT: 상단 헤더, 가운데 작업 화면, 하단 탭바(엄지 위치) */
 :root{color-scheme:dark;--bg:#0a2540;--p:#0f3054;--ln:#2a5888;--ink:#fff;--mut:#a9c3dc;--sky:#8fd3ff;--pink:#ff5c8a;--amb:#ffc857;--grn:#7be0a6;--rk:#061a2e;--UH:28px}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -60,6 +61,11 @@ label.f>span{display:block;margin-bottom:4px}
 .res b{font-size:16px}
 .res .note{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .res .go{color:var(--sky);font-size:14px;font-weight:600;white-space:nowrap}
+.idh{display:flex;gap:6px;overflow-x:auto;padding:8px 0 4px;-webkit-overflow-scrolling:touch}
+.idh:empty{display:none}
+.idh button{flex:none;white-space:nowrap;border:1px solid var(--ln);background:#0c2a4a;border-radius:999px;padding:0 12px;min-height:38px;font-size:14px;cursor:pointer;font-variant-numeric:tabular-nums}
+.idh button.next{border-color:var(--sky);color:var(--sky);font-weight:600}
+.idh button.x{color:var(--mut);border-style:dashed}
 /* 랙 */
 .racks{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 14px;align-items:flex-start}
 .rack{flex:none;width:min(300px,84vw);scroll-snap-align:start;border-radius:10px}
@@ -205,6 +211,8 @@ const KEY='rackmap.v1', UH=28;
 const TYPES={server:['서버','#8fd3ff'],storage:['스토리지','#ffc857'],switch:['스위치','#ff5c8a'],router:['라우터/L3','#ff9ec0'],firewall:['방화벽','#ff9f6b'],waf:['웹방화벽','#ffb38a'],lb:['L4/로드밸런서','#f7a8ff'],patch:['패치패널','#9aa7b8'],other:['기타','#b9a5ff']};
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,10);
+let idHist=[];try{idHist=JSON.parse(localStorage.getItem('rackmap.idhist')||'[]')}catch(e){}
+const pushId=n=>{idHist=[n,...idHist.filter(x=>x!==n)].slice(0,30);try{localStorage.setItem('rackmap.idhist',JSON.stringify(idHist))}catch(e){}};
 let S, memOnly=false, view='racks', query='', zoom=0, showPorts=false, sel='', editRows=[], editIps=[], editDev=null, dl=null;
 
 /* ---------- IP ---------- */
@@ -335,8 +343,9 @@ function openDev(id,rackId,u,copyFrom){
   editRows=(id||src)?S.links.filter(l=>l.ad===(id||src.id)).map(l=>({id:id?l.id:uid(),ap:l.ap,uip:l.uip,up:src?'':l.up,unk:!!l.unk})):[];
   const downs=id?S.links.filter(l=>l.uip&&(d.ips||[]).some(x=>ipKey(x)===ipKey(l.uip))&&l.ad!==id):[];
   openSheet(`<h2>${id?esc(dname(d))+' 수정':src?'장비 복제':'장비 추가'}</h2>
-  <div class="grid2">
-    <label class="f"><span>아이디 *</span><input id="d_name" value="${esc(d.name)}" placeholder="예: WEB-01" autocapitalize="characters"></label>
+  <label class="f"><span>아이디 *</span><input id="d_name" value="${esc(d.name)}" placeholder="예: WEB-01" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+  <div class="idh" id="idHist"></div>
+  <div class="grid2" style="margin-top:10px">
     <label class="f"><span>종류</span><select id="d_type">${Object.entries(TYPES).map(([k,[l]])=>`<option value="${k}"${k===d.type?' selected':''}>${l}</option>`).join('')}</select></label>
     <label class="f" id="etcWrap"${d.type==='other'?'':' hidden'}><span>종류 직접 입력</span><input id="d_etc" value="${esc(d.typeEtc)}" placeholder="예: KVM, 백업장비"></label>
     <label class="f"><span>랙 번호</span><select id="d_rack"><option value="">미배치</option>${S.racks.map(r=>`<option value="${r.id}"${r.id===d.rackId?' selected':''}>${esc(r.name)}</option>`).join('')}</select></label>
@@ -357,8 +366,16 @@ function openDev(id,rackId,u,copyFrom){
   <label style="display:flex;align-items:center;gap:10px;margin-top:10px;min-height:44px"><input type="checkbox" id="d_ok" style="width:22px;height:22px;min-height:0"${d.checked?' checked':''}> 현장 실사 확인 완료</label>
   <div class="err" id="err"></div>
   <div class="row">${id?`<button class="btn danger left" data-act="delDev" data-id="${id}">삭제</button><button class="btn ghost" data-act="copyDev" data-id="${id}">복제</button>`:''}<button class="btn ghost" data-act="close">취소</button><button class="btn" data-act="saveDev">저장</button></div>`);
-  renderIps();renderPorts();
+  renderIps();renderPorts();renderIdHist();
   if(!id)setTimeout(()=>$('#d_name').focus(),50);
+}
+function bumpId(n){const m=String(n).match(/^(.*?)(\d+)(\D*)$/);if(!m)return '';const taken=new Set(S.devices.map(d=>d.name.toLowerCase()));let k=+m[2];for(let i=0;i<999;i++){k++;const c=m[1]+String(k).padStart(m[2].length,'0')+m[3];if(!taken.has(c.toLowerCase()))return c}return ''}
+function renderIdHist(){
+  const box=$('#idHist');if(!box)return;const q=$('#d_name').value.trim().toLowerCase();
+  const all=[...idHist,...S.devices.slice().reverse().map(d=>d.name)].filter(Boolean);
+  const uniq=[...new Set(all)].filter(n=>n.toLowerCase()!==q&&(!q||n.toLowerCase().includes(q))).slice(0,10);
+  const base=idHist[0]||S.devices[S.devices.length-1]?.name,nx=!editDev?.id&&base?bumpId(q&&uniq[0]?uniq[0]:base):'';
+  box.innerHTML=(nx&&nx.toLowerCase()!==q?`<button type="button" class="next" data-fill="${esc(nx)}">＋ ${esc(nx)}</button>`:'')+uniq.map(n=>`<button type="button" data-fill="${esc(n)}">${esc(n)}</button>`).join('')+(idHist.length&&!q?`<button type="button" class="x" data-act="clearIdHist">기록 지우기</button>`:'');
 }
 function renderIps(){
   $('#iprows').innerHTML=editIps.map((ip,i)=>`<div class="iprow"><input data-ip="${i}" value="${esc(ip)}" placeholder="${i?'추가 IP (듀얼)':'예: 10.10.1.11'}" inputmode="decimal" autocomplete="off" aria-label="IP 주소 ${i+1}"${ip&&!isIP(ip)?' class="bad"':''}>${editIps.length>1?`<button class="btn danger sm" data-act="rmIp" data-i="${i}" aria-label="IP 삭제">삭제</button>`:''}</div>`).join('');
@@ -400,7 +417,7 @@ async function saveDev(){
     if(clash){err.textContent=`U${clash.u}${clash.size>1?'–'+(clash.u+clash.size-1):''}에 ${dname(clash)}이(가) 있어 겹칩니다.`;return}}
   const isNew=!editDev.id,id=editDev.id||uid(),d=isNew?{id}:dev(id);
   Object.assign(d,{name,type:$('#d_type').value,typeEtc:$('#d_type').value==='other'?v('etc'):'',rackId,u:u||1,size,model:v('model'),ips,dest:v('dest'),note:$('#d_note').value,checked:$('#d_ok').checked});
-  if(isNew)S.devices.push(d);
+  if(isNew)S.devices.push(d);pushId(name);
   S.links=S.links.filter(l=>l.ad!==id);
   editRows.filter(r=>r.ap||r.uip||r.up||r.unk).forEach(r=>S.links.push({id:r.id||uid(),ad:id,ap:r.ap.trim(),uip:r.uip.trim(),up:r.up.trim(),unk:!!r.unk}));
   save();closeSheet();render();toast(isNew?'장비를 추가했습니다':'저장했습니다');
@@ -606,9 +623,11 @@ const acts={
   pasteImport:b=>{const t=$('#pasteBox').value.trim();if(!t){toast('붙여넣은 내용이 없습니다');return}twoTap(b,()=>{try{importObj(JSON.parse(t))}catch(e){pop('불러오기 실패: '+e.message)}},'현재 데이터 대체 — 다시 누르기')},
   csvDev:()=>saveFile(`rackmap-장비-${stamp()}.csv`,csv([['랙','U','아이디','IP','종류','모델','이전후위치','실사확인','메모'],...devRows().map((r,i)=>[...r,S.devices.slice().sort((a,b)=>rackIdx(a.rackId)-rackIdx(b.rackId)||b.u-a.u)[i].note])]),'text/csv'),
   csvLink:()=>saveFile(`rackmap-결선-${stamp()}.csv`,csv([['아이디','위치','NIC포트','업링크IP','업링크장비','업링크포트','비고'],...linkRows()]),'text/csv'),
-  unsel:()=>{sel='';renderTopo()}
+  unsel:()=>{sel='';renderTopo()},
+  clearIdHist:()=>{idHist=[];try{localStorage.removeItem('rackmap.idhist')}catch(e){}renderIdHist()}
 };
 document.addEventListener('click',e=>{
+  const fl=e.target.closest('[data-fill]');if(fl){const i=$('#d_name');i.value=fl.dataset.fill;i.focus();i.setSelectionRange(i.value.length,i.value.length);renderIdHist();return}
   const t=e.target.closest('[data-act],[data-add],[data-dev],[data-rack],[data-nav],[data-node],[data-showrack]');if(!t)return;
   if(t.dataset.act){acts[t.dataset.act]?.(t);return}
   if(t.dataset.nav){go(t.dataset.nav);return}
@@ -622,6 +641,7 @@ $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()})
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#pop').hidden)return;if(!$('#sheet').hidden)closeSheet()}});
 const SI=$('#sheetIn');
 SI.addEventListener('input',e=>{const t=e.target;
+  if(t.id==='d_name'){renderIdHist();return}
   if(t.dataset.ip!=null){editIps[+t.dataset.ip]=t.value;t.classList.remove('bad');return}
   if(t.dataset.i!=null&&t.dataset.k&&t.type!=='checkbox'){const r=editRows[+t.dataset.i];r[t.dataset.k]=t.value;if(t.dataset.k==='uip'){t.classList.remove('bad');$('#h'+t.dataset.i).innerHTML=hintHTML(r)}}});
 SI.addEventListener('change',async e=>{const t=e.target;
