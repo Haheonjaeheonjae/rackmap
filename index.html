@@ -11,8 +11,8 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>랙맵 · 서버 이전 실사</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
 <style>
 /* VOICE: 전산실 현장에서 쓰는 조용하고 정확한 작업 도구
    IDEA: 랙 실장도(엘리베이션) 도면과 업링크 결선표
@@ -89,6 +89,35 @@ label.f>span{display:block;margin-bottom:4px}
 .dev.hit{outline:3px solid var(--amb);z-index:2}
 .dev.dim{opacity:.35}
 .empty{border:1px dashed var(--ln);border-radius:14px;padding:28px;text-align:center;color:var(--mut)}
+.grp{background:var(--p);border:1px solid var(--ln);border-radius:14px;margin-bottom:10px}
+.grp>summary{list-style:none;cursor:pointer;padding:12px 14px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-height:48px}
+.grp>summary::-webkit-details-marker{display:none}
+.grp>summary b{font-size:17px}
+.grp>summary::before{content:'▸';color:var(--mut);transition:transform .15s}
+.grp[open]>summary::before{transform:rotate(90deg)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;padding:0 12px 12px}
+.tile{display:flex;gap:8px;align-items:stretch;text-align:left;background:#0c2a4a;border:1px solid var(--ln);border-radius:10px;padding:8px;min-height:74px;cursor:pointer}
+.tile:focus-visible{outline:3px solid var(--amb);outline-offset:2px}
+.tile .strip{flex:none;width:12px;border-radius:3px;background-color:var(--rk);border:1px solid #24507e}
+.tile .tb{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.tile b{font-size:17px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile .tb>span{font-size:12px;color:var(--mut);white-space:nowrap}
+.tile .mini{display:block;height:4px;background:var(--rk);border-radius:2px;overflow:hidden;margin-top:auto}
+.tile .mini i{display:block;height:100%;background:var(--grn)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--rk);border:1px solid var(--ln);border-radius:12px;padding:3px;margin-bottom:12px}
+.seg button{background:none;border:0;border-radius:9px;min-height:40px;font-size:14px;color:var(--mut);cursor:pointer}
+.seg button[aria-selected=true]{background:var(--sky);color:#04213d;font-weight:700}
+.dev.mine{box-shadow:0 0 0 2px var(--amb),0 2px 4px #0006;z-index:1}
+.idsum{background:var(--p);border:1px solid var(--ln);border-radius:14px;padding:14px;margin-bottom:12px}
+.idsum h3{margin:0;font-size:22px}
+.idsum .bar{margin:8px 0 0}
+.dlist{display:grid;gap:6px}
+.rnav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.rnav .grow{flex:1 1 120px}
+.rack.one{width:min(560px,100%);margin:0 auto}
+.opt{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #ffffff12;font-size:15px;cursor:pointer}
+.opt input[type=radio],.opt input[type=checkbox]{width:20px;height:20px;min-height:0;margin:0;flex:none}
+.opt select,.opt input:not([type]){flex:1 1 100%}
 .loose{margin-top:10px}
 .loose h3{font-size:16px;margin:0 0 8px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -170,7 +199,8 @@ td.mono{font-variant-numeric:tabular-nums;white-space:nowrap}
   <section id="v-racks"></section>
   <section id="v-topo" hidden>
     <div class="bar">
-      <select id="tfilter" class="grow" aria-label="랙 필터"></select>
+      <select id="tmode" style="width:auto" aria-label="보기 기준"><option value="i">아이디</option><option value="r">랙</option><option value="g">위치</option></select>
+      <input id="tval" class="grow" placeholder="아이디 입력" aria-label="보기 대상" list="tvList" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><datalist id="tvList"></datalist>
       <button class="btn ghost sm" id="zOut" aria-label="축소">−</button>
       <button class="btn ghost sm" id="zFit">맞춤</button>
       <button class="btn ghost sm" id="zIn" aria-label="확대">+</button>
@@ -190,6 +220,7 @@ td.mono{font-variant-numeric:tabular-nums;white-space:nowrap}
     </div>
     <p class="note" id="csum"></p>
     <table class="ctab"><thead><tr><th>아이디</th><th>위치</th><th>NIC 포트</th><th>업링크 장비</th><th>업링크 포트</th><th>업링크 IP</th></tr></thead><tbody id="ctb"></tbody></table>
+    <div class="bar" id="cmore" style="justify-content:center;margin-top:12px"></div>
   </section>
   <section id="v-data" hidden></section>
 </main>
@@ -216,13 +247,13 @@ const HIST={id:{key:'rackmap.idhist',inp:'d_name',box:'idHist',arr:[]},model:{ke
 for(const h of Object.values(HIST)){try{h.arr=JSON.parse(localStorage.getItem(h.key)||'[]')}catch(e){}}
 const pushHist=(k,v)=>{v=String(v||'').trim();if(!v)return;const h=HIST[k];h.arr=[v,...h.arr.filter(x=>x.toLowerCase()!==v.toLowerCase())].slice(0,HMAX);try{localStorage.setItem(h.key,JSON.stringify(h.arr))}catch(e){}};
 const idHist=HIST.id.arr;
-let S, memOnly=false, view='racks', query='', zoom=0, showPorts=false, sel='', editRows=[], editIps=[], editDev=null, dl=null;
+let rview='one', curId='', topoF=null, S=null, IX=null, curRack='', cLimit=300, memOnly=false, view='racks', query='', zoom=0, showPorts=false, sel='', editRows=[], editIps=[], editDev=null, dl=null;
 
 /* ---------- IP ---------- */
 const V4=/^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(\/([0-9]|[12]\d|3[0-2]))?$/;
 function isIP(s){s=String(s||'').trim();if(V4.test(s))return true;if(s.includes(':')){const [a,p]=s.split('/');if(p!==undefined&&!/^\d{1,3}$/.test(p))return false;return /^[0-9a-fA-F:]+$/.test(a)&&(a.match(/::/g)||[]).length<=1&&a.split(':').length<=8&&a.split(':').every(x=>x.length<=4)}return false}
 const ipKey=s=>String(s||'').trim().split('/')[0].toLowerCase();
-const devByIp=(ip,except)=>{const k=ipKey(ip);return k?S.devices.find(d=>d.id!==except&&(d.ips||[]).some(x=>ipKey(x)===k)):null};
+const devByIp=(ip,except)=>{const k=ipKey(ip);return k?(ix().IP.get(k)||[]).find(d=>d.id!==except)||null:null};
 
 /* ---------- 저장 · 데이터 형식 ---------- */
 function migrate(o){
@@ -232,9 +263,25 @@ function migrate(o){
   if(o.v!==2){const byId=Object.fromEntries(o.devices.map(d=>[d.id,d]));o.links=o.links.map(l=>({id:l.id||uid(),ad:l.ad,ap:l.ap||'',uip:l.uip??(l.bd?(byId[l.bd]?.ips[0]||''):(isIP(l.bx)?l.bx:'')),up:l.up??(l.bp||''),unk:!!l.unk}))}
   o.v=2;return o;
 }
-function load(){try{const t=localStorage.getItem(KEY);if(t)return migrate(JSON.parse(t))}catch(e){if(e.name==='SecurityError'||e.name==='TypeError')memOnly=true}return null}
-function save(){S.meta.saved=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S));memOnly=false}catch(e){memOnly=true}status()}
-function status(){const st=$('#st');if(memOnly){st.textContent='⚠ 임시 저장(백업 필요)';st.className='st warn'}else{st.textContent='저장됨 '+new Date(S.meta.saved||Date.now()).toTimeString().slice(0,5);st.className='st'}$('#projName').textContent=S.meta.project||''}
+const IDB={db:null,
+  open(){return new Promise((ok,no)=>{try{const r=indexedDB.open('rackmap',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{this.db=r.result;ok()};r.onerror=()=>no(r.error)}catch(e){no(e)}})},
+  get(k){return new Promise((ok,no)=>{const q=this.db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})},
+  put(k,v){return new Promise((ok,no)=>{const tx=this.db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=()=>ok();tx.onerror=tx.onabort=()=>no(tx.error)})}};
+async function load(){
+  try{await IDB.open();const v=await IDB.get('state');if(v)return migrate(v)}catch(e){IDB.db=null}
+  try{const t=localStorage.getItem(KEY);if(t)return migrate(JSON.parse(t))}catch(e){}
+  return null;
+}
+let saveT=null;
+function save(){S.meta.saved=Date.now();IX=null;clearTimeout(saveT);saveT=setTimeout(persist,250);status()}
+async function persist(){
+  saveT=null;
+  if(IDB.db){try{await IDB.put('state',S);memOnly=false;try{localStorage.removeItem(KEY)}catch(e){}status();return}catch(e){}}
+  try{localStorage.setItem(KEY,JSON.stringify(S));memOnly=false}catch(e){memOnly=true}
+  status();
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&saveT){clearTimeout(saveT);persist()}});
+function status(){if(!S)return;const st=$('#st');if(memOnly){st.textContent='⚠ 저장 실패(백업 필요)';st.className='st warn'}else{st.textContent='저장됨 '+new Date(S.meta.saved||Date.now()).toTimeString().slice(0,5);st.className='st'}$('#projName').textContent=S.meta.project||''}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 
 function sample(){
@@ -253,12 +300,26 @@ function sample(){
   L('APP-01','NIC1-P1','10.0.0.2','Eth1/4'),L('APP-01','NIC1-P2','10.0.0.3','Eth1/4'),L('STG-01','e0a','10.0.0.2','Eth1/10'),L('STG-01','e0b','10.0.0.3','Eth1/10')];
   return {v:2,meta:{project:'서버 이전 실사 (예시)',sample:true,saved:Date.now()},racks:[A,B],devices:ds,links};
 }
-S=load()||sample();
 
 /* ---------- 헬퍼 ---------- */
-const dev=id=>S.devices.find(d=>d.id===id);
-const rack=id=>S.racks.find(r=>r.id===id);
-const rackIdx=id=>{const i=S.racks.findIndex(r=>r.id===id);return i<0?999:i};
+function ix(){if(IX)return IX;const D=new Map(),R=new Map(),RI=new Map(),RN=new Map(),IP=new Map(),BY=new Map(),NM=new Map();
+  S.devices.forEach(d=>{D.set(d.id,d);(d.ips||[]).forEach(ip=>{const k=ipKey(ip);if(k){if(!IP.has(k))IP.set(k,[]);IP.get(k).push(d)}});if(!BY.has(d.rackId))BY.set(d.rackId,[]);BY.get(d.rackId).push(d);const nk=String(d.name||'').toLowerCase();if(nk){if(!NM.has(nk))NM.set(nk,{name:d.name,devs:[]});NM.get(nk).devs.push(d)}});
+  S.racks.forEach((r,i)=>{R.set(r.id,r);RI.set(r.id,i);RN.set(String(r.name).toLowerCase(),r)});
+  return IX={D,R,RI,RN,IP,BY,NM}}
+const idDevs=id=>(ix().NM.get(String(id||'').trim().toLowerCase())?.devs||[]).slice().sort((a,b)=>rackIdx(a.rackId)-rackIdx(b.rackId)||b.u-a.u);
+const idRacks=id=>[...new Set(idDevs(id).map(d=>d.rackId))].map(rack).filter(Boolean).sort((a,b)=>rackIdx(a.id)-rackIdx(b.id));
+const idFocus=id=>{const st=new Set(idDevs(id).map(d=>d.id));[...st].forEach(i=>S.links.forEach(l=>{if(l.ad===i){const b=linkInfo(l).b;if(b)st.add(b.id)}}));return st};
+const focusRacks=st=>[...new Set([...st].map(i=>dev(i)?.rackId))].map(rack).filter(Boolean).sort((a,b)=>rackIdx(a.id)-rackIdx(b.id));
+const idName=id=>ix().NM.get(String(id||'').trim().toLowerCase())?.name||id;
+const dev=id=>ix().D.get(id);
+const rack=id=>ix().R.get(id);
+const rackIdx=id=>ix().RI.get(id)??1e6;
+const rackByName=n=>ix().RN.get(String(n||'').trim().toLowerCase());
+const devsIn=rid=>ix().BY.get(rid)||[];
+const natural=(a,b)=>String(a).localeCompare(String(b),'ko',{numeric:true});
+const grpKey=r=>{const l=String(r.loc||'').trim();if(l)return l;const m=String(r.name).match(/^[A-Za-z가-힣]+/);return m?m[0]+' 열':'위치 미지정'};
+function groups(){const m=new Map();S.racks.forEach(r=>{const k=grpKey(r);if(!m.has(k))m.set(k,[]);m.get(k).push(r)});return [...m.entries()].sort((a,b)=>natural(a[0],b[0]))}
+const matchRack=(r,q)=>String(r.name).toLowerCase().includes(q)||String(r.loc||'').toLowerCase().includes(q);
 const dname=d=>d?(d.name||'(아이디 없음)'):'';
 const tlabel=d=>d.type==='other'&&d.typeEtc?d.typeEtc:(TYPES[d.type]||TYPES.other)[0];
 const tcolor=d=>(TYPES[d.type]||TYPES.other)[1];
@@ -275,55 +336,110 @@ function linkInfo(l){const a=dev(l.ad),b=l.uip?devByIp(l.uip,l.ad):null;return {
 const KIND={same:'같은 랙',cross:'다른 랙',ext:'미등록 IP',unk:'확인불가'};
 const matchDev=(d,q)=>[d.name,...(d.ips||[]),rack(d.rackId)?.name,d.model].some(x=>String(x||'').toLowerCase().includes(q));
 
-/* ---------- 랙 실장도 ---------- */
-function rackHTML(r){
-  const H=+r.h||42,ds=S.devices.filter(d=>d.rackId===r.id),occ=new Set();
+/* ---------- 랙: 목록 · 상세 ---------- */
+let openG=new Set();try{openG=new Set(JSON.parse(localStorage.getItem('rackmap.openg')||'[]'))}catch(e){}
+const saveOpenG=()=>{try{localStorage.setItem('rackmap.openg',JSON.stringify([...openG]))}catch(e){}};
+function rackHTML(r,hl){
+  const H=+r.h||42,ds=devsIn(r.id),occ=new Set();
   for(let u=1;u<=H;u++)if(ds.some(d=>overlap(u,1,d.u,d.size)))occ.add(u);
   let rows='';
   for(let u=H;u>=1;u--)rows+=`<div class="u" style="top:${(H-u)*UH}px"><span>${u}</span>${occ.has(u)?'':`<button class="slot" data-add="${r.id}" data-u="${u}" aria-label="${esc(r.name)} ${u}U에 장비 추가">+ 추가</button>`}</div>`;
-  const blocks=ds.map(d=>{const top=(H-(d.u+d.size-1))*UH;
-    return `<button class="dev${d.size>1?' tall':''}" data-dev="${d.id}" style="top:${top+2}px;height:${d.size*UH-4}px;--c:${tcolor(d)}"><b>${esc(dname(d))}</b><i>${esc(ipsTxt(d)||'IP 없음')}</i>${d.checked?'<em>확인</em>':''}</button>`}).join('');
-  const used=nf(ds.reduce((a,d)=>a+d.size,0));
-  return `<section class="rack" id="rack-${r.id}"><header><div><h3>${esc(r.name)}</h3><p>${esc(r.loc)}${r.loc?' · ':''}${used}/${H}U · ${ds.length}대</p></div><button class="btn ghost sm" data-rack="${r.id}">랙 편집</button></header><div class="rk" style="height:${H*UH+4}px">${rows}${blocks}</div></section>`;
+  const blocks=ds.map(d=>{const top=(H-(d.u+d.size-1))*UH,mine=hl&&hl.has(d.id),dim=hl&&!mine;
+    return `<button class="dev${d.size>1?' tall':''}${mine?' mine':''}${dim?' dim':''}" data-dim="${dim?1:0}" data-dev="${d.id}" style="top:${top+2}px;height:${Math.max(10,d.size*UH-4)}px;--c:${tcolor(d)}"><b>${esc(dname(d))}</b><i>${esc(ipsTxt(d)||'IP 없음')}</i>${d.checked?'<em>확인</em>':''}</button>`}).join('');
+  return `<div class="rk" style="height:${H*UH+4}px">${rows}${blocks}</div>`;
 }
-function renderRacks(){
-  const total=S.devices.length,ok=S.devices.filter(d=>d.checked).length,loose=S.devices.filter(d=>!rack(d.rackId));
-  $('#v-racks').innerHTML=`
-  ${S.meta.sample?`<div class="banner">지금 보이는 것은 예시 데이터입니다. <button class="btn sm" data-act="clearSample">예시 지우고 시작</button></div>`:''}
+function strip(r){const H=+r.h||42,st=[];devsIn(r.id).slice().sort((a,b)=>a.u-b.u).forEach(d=>{const a=((d.u-1)/H*100).toFixed(2),b=((d.u-1+d.size)/H*100).toFixed(2),c=tcolor(d);st.push(`transparent ${a}%`,`${c} ${a}%`,`${c} ${b}%`,`transparent ${b}%`)});return st.length?`linear-gradient(to top,${st.join(',')})`:'none'}
+function tileHTML(r){const ds=devsIn(r.id),H=+r.h||42,used=ds.reduce((a,d)=>a+d.size,0),ok=ds.filter(d=>d.checked).length;
+  return `<button class="tile" data-open="${r.id}"><span class="strip" style="background-image:${strip(r)}"></span><span class="tb"><b>${esc(r.name)}</b><span>${ds.length}대 · ${nf(used)}/${H}U</span><span class="mini" title="실사 확인"><i style="width:${ds.length?ok/ds.length*100:0}%"></i></span></span></button>`}
+function grpStats(rs){let n=0,ok=0;rs.forEach(r=>devsIn(r.id).forEach(d=>{n++;if(d.checked)ok++}));return {n,ok}}
+function topBar(){return `${S.meta.sample?`<div class="banner">지금 보이는 것은 예시 데이터입니다. <button class="btn sm" data-act="clearSample">예시 지우고 시작</button></div>`:''}
   <div class="bar">
     <input class="grow" type="search" id="rq" placeholder="아이디 · 랙번호 · IP로 찾기" value="${esc(query)}" aria-label="아이디, 랙번호, IP 검색" autocapitalize="none" autocorrect="off" spellcheck="false">
     <button class="btn" data-act="newDev">+ 장비</button>
     <button class="btn ghost" data-act="newRack">+ 랙</button>
-    <button class="btn ghost" data-act="pdf">PDF</button>
   </div>
   <div class="results" id="rres"></div>
-  <div class="bar note"><span>실사 확인 ${ok}/${total}대</span><span class="meter"><i style="width:${total?ok/total*100:0}%"></i></span><span>장비를 누르면 수정 · 빈 U를 누르면 추가</span></div>
-  ${S.racks.length?`<div class="racks">${S.racks.map(rackHTML).join('')}</div>`:`<div class="empty">아직 랙이 없습니다.<br><br><button class="btn" data-act="newRack">첫 랙 추가</button></div>`}
-  ${loose.length?`<div class="loose"><h3>랙 미배치 장비 ${loose.length}대</h3><div class="chips">${loose.map(d=>`<button class="chip" data-dev="${d.id}">${esc(dname(d))}</button>`).join('')}</div></div>`:''}`;
+  <div class="seg" role="tablist">${[['one','랙별 보기'],['id','아이디별 보기'],['list','랙 목록']].map(([k,l])=>`<button role="tab" data-act="mode" data-m="${k}" aria-selected="${rview===k}">${l}</button>`).join('')}</div>`}
+const defaultRack=()=>(rack(S.meta.lastRack)?S.meta.lastRack:'')||(S.devices.length?S.devices[S.devices.length-1].rackId:'')||S.racks[0]?.id||'';
+function renderRacks(){
+  if(rview==='one'){if(!rack(curRack))curRack=defaultRack();if(!curRack)rview='list'}
+  ({one:renderRackDetail,id:renderIdView,list:renderRackList})[rview]();
   $('#rq').addEventListener('input',e=>{query=e.target.value.trim();applySearch()});
+  const rp=$('#rpick');if(rp){rp.addEventListener('input',()=>{const q=rp.value.trim().toLowerCase();$('#rpList').innerHTML=q?S.racks.filter(r=>String(r.name).toLowerCase().includes(q)).slice(0,30).map(r=>`<option value="${esc(r.name)}">`).join(''):''});rp.addEventListener('change',()=>{const v=rp.value.trim();if(!v)return;const r=rackByName(v);if(r)openRackView(r.id);else toast(`랙 "${v}"이(가) 없습니다`)})}
+  const ip=$('#ipick');if(ip){ip.addEventListener('input',()=>{const q=ip.value.trim().toLowerCase();$('#ipList2').innerHTML=q?[...ix().NM.values()].filter(x=>x.name.toLowerCase().includes(q)).slice(0,30).map(x=>`<option value="${esc(x.name)}">${x.devs.length}대</option>`).join(''):''});ip.addEventListener('change',()=>{const v=ip.value.trim();if(!v)return;if(!idDevs(v).length){toast(`아이디 "${v}" 장비가 없습니다`);return}curId=idName(v);pushHist('id',curId);renderRacks()})}
   applySearch();
 }
+function renderRackList(){
+  const total=S.devices.length,ok=S.devices.filter(d=>d.checked).length,loose=S.devices.filter(d=>!rack(d.rackId)),gs=groups(),many=S.racks.length>60;
+  $('#v-racks').innerHTML=topBar()+`
+  <div class="bar note"><span>랙 ${S.racks.length}개 · 위치 ${gs.length}곳 · 장비 ${total}대 · 실사 확인 ${ok}/${total}</span><span class="meter"><i style="width:${total?ok/total*100:0}%"></i></span>
+   ${gs.length>1?`<span style="margin-left:auto;display:flex;gap:6px"><button class="btn ghost sm" data-act="openAll">모두 펼치기</button><button class="btn ghost sm" data-act="closeAll">모두 접기</button></span>`:''}</div>
+  ${S.racks.length?gs.map(([k,rs])=>{const open=!many||openG.has(k),st=grpStats(rs);
+    return `<details class="grp" data-g="${esc(k)}"${open?' open':''}><summary><b>${esc(k)}</b><span class="note">랙 ${rs.length} · 장비 ${st.n} · 확인 ${st.n?Math.round(st.ok/st.n*100):0}%</span></summary><div class="tiles">${open?rs.map(tileHTML).join(''):''}</div></details>`}).join('')
+   :`<div class="empty">아직 랙이 없습니다.<br><br><button class="btn" data-act="newRack">첫 랙 추가</button></div>`}
+  ${loose.length?`<div class="loose"><h3>랙 미배치 장비 ${loose.length}대</h3><div class="chips">${loose.slice(0,200).map(d=>`<button class="chip" data-dev="${d.id}">${esc(dname(d))}</button>`).join('')}${loose.length>200?`<span class="note">외 ${loose.length-200}대 (검색으로 찾기)</span>`:''}</div></div>`:''}`;
+}
+function siblings(r){const k=grpKey(r);return (groups().find(g=>g[0]===k)||[k,[r]])[1]}
+function renderRackDetail(){
+  const r=rack(curRack),sib=siblings(r),i=sib.indexOf(r),pv=sib[i-1],nx=sib[i+1],ds=devsIn(r.id),H=+r.h||42;
+  $('#v-racks').innerHTML=topBar()+`
+  <div class="rnav">
+    <input id="rpick" class="grow" placeholder="랙 번호로 이동 (예: A01)" list="rpList" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="랙 번호로 이동"><datalist id="rpList"></datalist>
+    <button class="btn ghost sm" data-open="${pv?pv.id:''}"${pv?'':' disabled'} aria-label="이전 랙">‹ ${pv?esc(pv.name):''}</button>
+    <button class="btn ghost sm" data-open="${nx?nx.id:''}"${nx?'':' disabled'} aria-label="다음 랙">${nx?esc(nx.name):''} ›</button>
+  </div>
+  <section class="rack one"><header><div><h3>랙 ${esc(r.name)}</h3><p>${esc(grpKey(r))} · ${i+1}/${sib.length} · ${nf(ds.reduce((a,d)=>a+d.size,0))}/${H}U · ${ds.length}대</p></div></header>
+  <div class="bar"><button class="btn ghost sm" data-act="rackTopo" data-id="${r.id}">구성도 보기</button><button class="btn sm" data-act="pdfFor" data-t="rack" data-v="${r.id}">PDF</button><button class="btn ghost sm" data-rack="${r.id}">랙 편집</button></div>
+  ${rackHTML(r)}</section>
+  <p class="note" style="text-align:center">장비를 누르면 수정 · 빈 U를 누르면 추가 · 좌우로 밀면 옆 랙</p>`;
+  const el=$('.rack.one .rk');let sx=0,sy=0;
+  el.addEventListener('touchstart',e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
+  el.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.abs(dx)>70&&Math.abs(dy)<50){const t=dx<0?nx:pv;if(t)openRackView(t.id,true)}},{passive:true});
+}
+function uplinkSummary(d){return S.links.filter(l=>l.ad===d.id).map(l=>{const i=linkInfo(l);return `${esc(l.ap||'포트 ?')} → ${i.b?esc(dname(i.b))+' <span class="note">'+esc(rack(i.b.rackId)?.name||'')+'</span>':esc(l.uip||'확인불가')} ${esc(l.up||'')}${i.kind==='cross'?' <span class="tag t-cross">다른 랙</span>':i.kind==='unk'?' <span class="tag t-unk">확인불가</span>':i.kind==='ext'?' <span class="tag t-ext">미등록</span>':''}`}).join('<br>')}
+function renderIdView(){
+  const recentIds=HIST.id.arr.filter(n=>idDevs(n).length).slice(0,15);
+  let body='';
+  if(curId&&idDevs(curId).length){
+    const ds=idDevs(curId),own=idRacks(curId),mine=new Set(own.map(r=>r.id)),fs=idFocus(curId),rs=focusRacks(fs);
+    const upR=[...new Set(ds.flatMap(d=>S.links.filter(l=>l.ad===d.id).map(l=>linkInfo(l).b?.rackId)).filter(x=>x&&!mine.has(x)))].map(rack).filter(Boolean);
+    body=`<div class="idsum"><h3>${esc(idName(curId))}</h3><p class="note">장비 ${ds.length}대 · 랙 ${own.length}개 (${own.map(r=>esc(r.name)).join(', ')})${upR.length?` · 업링크가 있는 다른 랙: ${upR.map(r=>esc(r.name)).join(', ')}`:''}</p>
+      <div class="bar"><button class="btn ghost sm" data-act="rackTopo" data-id="i:${esc(curId)}">구성도 보기</button><button class="btn sm" data-act="pdfFor" data-t="id" data-v="${esc(curId)}">PDF</button><button class="btn ghost sm" data-act="newDevId">+ 이 아이디로 장비 추가</button></div></div>
+      <div class="racks">${rs.map(r=>`<section class="rack"><header><div><h3>${esc(r.name)}${mine.has(r.id)?'':' <span class="tag t-cross">업링크 랙</span>'}</h3><p>${esc(grpKey(r))}</p></div><button class="btn ghost sm" data-open="${r.id}">랙 보기</button></header>${rackHTML(r,fs)}</section>`).join('')}</div>
+      <h3 style="font-size:16px;margin:16px 0 6px">장비 · 업링크</h3>
+      <div class="dlist">${ds.map(d=>`<button class="res" data-dev="${d.id}" style="align-items:flex-start"><span style="flex:1;min-width:0"><b>${esc(where(d))}</b> <span class="note">${esc(ipsTxt(d)||'IP 없음')} · ${esc(tlabel(d))}${d.model?' · '+esc(d.model):''}</span><br><span class="note" style="white-space:normal">${uplinkSummary(d)||'업링크 미입력'}</span></span><span class="go">수정</span></button>`).join('')}</div>`;
+  }else body=`<p class="note">${curId?`아이디 "${esc(curId)}" 장비가 없습니다.`:'아이디를 입력하면 그 아이디가 쓰는 모든 랙과 업링크를 보여줍니다.'}</p>`;
+  $('#v-racks').innerHTML=topBar()+`
+  <div class="rnav"><input id="ipick" class="grow" placeholder="아이디 입력" value="${esc(curId)}" list="ipList2" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="아이디로 보기"><datalist id="ipList2"></datalist></div>
+  ${recentIds.length?`<div class="recent"><span>최근 아이디</span>${recentIds.map(n=>`<button class="chip" data-act="pickId" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>`:''}
+  ${body}`;
+}
+function openRackView(id,replace){curRack=id;rview='one';const h='#r-'+id;if(location.hash!==h){try{replace?history.replaceState(null,'',h):history.pushState(null,'',h)}catch(e){}}if(view!=='racks')go('racks');else{renderRacks();window.scrollTo(0,0)}}
+function toList(){rview='list';try{history.pushState(null,'',location.pathname+location.search)}catch(e){}renderRacks()}
+window.addEventListener('popstate',()=>{const m=location.hash.match(/^#r-(\w+)/);if(m&&rack(m[1])){curRack=m[1];rview='one'}if(view==='racks')renderRacks()});
 function applySearch(){
   const q=query.toLowerCase(),box=$('#rres');if(!box)return;
-  document.querySelectorAll('.dev').forEach(el=>{const d=dev(el.dataset.dev);el.classList.toggle('hit',!!q&&matchDev(d,q));el.classList.toggle('dim',!!q&&!matchDev(d,q))});
+  document.querySelectorAll('.dev').forEach(el=>{const d=dev(el.dataset.dev);if(!d)return;el.classList.toggle('hit',!!q&&matchDev(d,q));el.classList.toggle('dim',q?!matchDev(d,q):el.dataset.dim==='1')});
   if(!q){box.innerHTML='';return}
-  const rs=S.racks.filter(r=>r.name.toLowerCase().includes(q)||String(r.loc||'').toLowerCase().includes(q));
-  const ds=S.devices.filter(d=>matchDev(d,q)).sort((a,b)=>rackIdx(a.rackId)-rackIdx(b.rackId)||b.u-a.u).slice(0,30);
-  box.innerHTML=rs.map(r=>`<button class="res" data-showrack="${r.id}"><b>랙 ${esc(r.name)}</b><span class="note">${esc(r.loc)} · ${S.devices.filter(d=>d.rackId===r.id).length}대</span><span class="go">랙 보기</span></button>`).join('')
+  const rs=S.racks.filter(r=>matchRack(r,q)).slice(0,10);
+  const ds=[];for(const d of S.devices){if(matchDev(d,q)){ds.push(d);if(ds.length>=40)break}}
+  ds.sort((a,b)=>rackIdx(a.rackId)-rackIdx(b.rackId)||b.u-a.u);
+  box.innerHTML=rs.map(r=>`<button class="res" data-open="${r.id}"><b>랙 ${esc(r.name)}</b><span class="note">${esc(r.loc)} · ${devsIn(r.id).length}대</span><span class="go">랙 보기</span></button>`).join('')
    +ds.map(d=>`<button class="res" data-dev="${d.id}"><b>${esc(dname(d))}</b><span class="note">${esc(where(d))} · ${esc(ipsTxt(d)||'IP 없음')}</span><span class="go">수정</span></button>`).join('')
+   +(ds.length>=40?'<p class="note">결과가 많아 40개만 보여줍니다. 더 자세히 입력하세요.</p>':'')
    ||`<p class="note">“${esc(query)}” 검색 결과가 없습니다.</p>`;
 }
-function showRack(id){const el=$('#rack-'+id);if(!el)return;el.scrollIntoView({behavior:'smooth',block:'nearest',inline:'start'});el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),1800)}
 
 /* ---------- 시트: 랙 ---------- */
 function openSheet(html){$('#sheetIn').innerHTML=html;$('#sheet').hidden=false;document.body.style.overflow='hidden';$('#sheetIn').scrollTop=0}
 function closeSheet(){$('#sheet').hidden=true;document.body.style.overflow='';editDev=null}
 function openRack(id){
   const r=id?rack(id):{id:'',name:'',loc:'',h:42,note:''};
+  if(!id&&curRack)r.loc=rack(curRack)?.loc||'';
   openSheet(`<h2>${id?'랙 편집':'랙 추가'}</h2>
   <div class="grid2"><label class="f"><span>랙 번호 *</span><input id="r_name" value="${esc(r.name)}" placeholder="예: A01" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
   <label class="f"><span>높이 (U)</span><input id="r_h" type="number" inputmode="numeric" min="1" max="60" value="${esc(r.h)}"></label></div>
-  <label class="f" style="margin-top:10px"><span>위치 (층·전산실·열)</span><input id="r_loc" value="${esc(r.loc)}" placeholder="예: 3층 전산실 A열"></label>
+  <label class="f" style="margin-top:10px"><span>위치 (층·전산실·열)</span><input id="r_loc" value="${esc(r.loc)}" placeholder="예: 3층 전산실 A열" list="locList"><datalist id="locList">${groups().map(([k])=>`<option value="${esc(k)}">`).join('')}</datalist></label>
   <label class="f" style="margin-top:10px"><span>메모</span><textarea id="r_note">${esc(r.note)}</textarea></label>
   <div class="err" id="err"></div>
   <div class="row">${id?`<button class="btn danger left" data-act="delRack" data-id="${id}">랙 삭제</button>`:''}<button class="btn ghost" data-act="close">취소</button><button class="btn" data-act="saveRack" data-id="${id}">저장</button></div>`);
@@ -332,19 +448,19 @@ function openRack(id){
 function saveRack(id){
   const name=$('#r_name').value.trim(),h=parseInt($('#r_h').value,10)||42;
   if(!name){$('#err').textContent='랙 번호를 입력하세요.';return}
-  if(S.racks.some(r=>r.name===name&&r.id!==id)){$('#err').textContent='같은 번호의 랙이 이미 있습니다.';return}
-  if(id){const over=S.devices.filter(d=>d.rackId===id&&d.u+d.size-1>h+1e-9);if(over.length){$('#err').textContent=`${h}U보다 위에 장비가 있습니다: ${over.map(dname).join(', ')}`;return}}
+  {const ex=rackByName(name);if(ex&&ex.id!==id){$('#err').textContent='같은 번호의 랙이 이미 있습니다.';return}}
+  if(id){const over=devsIn(id).filter(d=>d.u+d.size-1>h+1e-9);if(over.length){$('#err').textContent=`${h}U보다 위에 장비가 있습니다: ${over.map(dname).join(', ')}`;return}}
   const r=id?rack(id):{id:uid()};Object.assign(r,{name,h,loc:$('#r_loc').value.trim(),note:$('#r_note').value});
   if(!id)S.racks.push(r);
-  S.racks.sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}));
-  save();closeSheet();render();
+  S.racks.sort((a,b)=>natural(a.name,b.name));
+  save();closeSheet();if(!id)openRackView(r.id);else render();
 }
 
 /* ---------- 시트: 장비 ---------- */
-function freeU(rackId,size){const r=rack(rackId);if(!r)return 1;const H=+r.h||42;for(let u=1;u+size-1<=H;u++){if(!S.devices.some(d=>d.rackId===rackId&&overlap(u,size,d.u,d.size)))return u}return 1}
+function freeU(rackId,size){const r=rack(rackId);if(!r)return 1;const H=+r.h||42,ds=devsIn(rackId);for(let u=1;u+size-1<=H;u++){if(!ds.some(d=>overlap(u,size,d.u,d.size)))return u}return 1}
 function openDev(id,rackId,u,copyFrom){
   const src=copyFrom?dev(copyFrom):null;
-  const d=id?{...dev(id)}:src?{...src,id:'',name:'',ips:[],checked:false,u:freeU(src.rackId,src.size)}:{id:'',rackId:rackId||(S.racks[0]?.id||''),u:u||1,size:1,name:'',type:'server',typeEtc:'',model:'',ips:[],dest:'',note:'',checked:false};
+  const d=id?{...dev(id)}:src?{...src,id:'',name:'',ips:[],checked:false,u:freeU(src.rackId,src.size)}:{id:'',rackId:rackId||(rview==='one'?curRack:'')||(rack(S.meta.lastRack)?S.meta.lastRack:''),u:u||1,size:1,name:(rview==='id'&&curId&&view==='racks')?curId:'',type:'server',typeEtc:'',model:'',ips:[],dest:'',note:'',checked:false};
   editDev=d;editIps=(d.ips||[]).slice();if(!editIps.length)editIps=[''];
   editRows=(id||src)?S.links.filter(l=>l.ad===(id||src.id)).map(l=>({id:id?l.id:uid(),ap:l.ap,uip:l.uip,up:src?'':l.up,unk:!!l.unk})):[];
   const downs=id?S.links.filter(l=>l.uip&&(d.ips||[]).some(x=>ipKey(x)===ipKey(l.uip))&&l.ad!==id):[];
@@ -354,13 +470,14 @@ function openDev(id,rackId,u,copyFrom){
   <div class="grid2" style="margin-top:10px">
     <label class="f"><span>종류</span><select id="d_type">${Object.entries(TYPES).map(([k,[l]])=>`<option value="${k}"${k===d.type?' selected':''}>${l}</option>`).join('')}</select></label>
     <label class="f" id="etcWrap"${d.type==='other'?'':' hidden'}><span>종류 직접 입력</span><input id="d_etc" value="${esc(d.typeEtc)}" placeholder="예: KVM, 백업장비"></label>
-    <label class="f"><span>랙 번호</span><select id="d_rack"><option value="">미배치</option>${S.racks.map(r=>`<option value="${r.id}"${r.id===d.rackId?' selected':''}>${esc(r.name)}</option>`).join('')}</select></label>
+    <label class="f"><span>랙 번호</span><input id="d_rack" value="${esc(rack(d.rackId)?.name||'')}" placeholder="비우면 미배치" list="rackList" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
     <label class="f"><span>위치 (U)</span><input id="d_u" type="text" inputmode="decimal" value="${esc(d.u)}" placeholder="예: 12 또는 12.5"></label>
     <label class="f"><span>크기 (U)</span><input id="d_size" type="text" inputmode="decimal" value="${esc(d.size)}" placeholder="예: 1, 2, 0.5"></label>
     <label class="f" style="grid-column:1/-1"><span>모델</span><input id="d_model" value="${esc(d.model)}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="예: Dell R650"><div class="idh" id="mdHist"></div></label>
     <label class="f"><span>이전 후 위치</span><input id="d_dest" value="${esc(d.dest)}" placeholder="예: B동 C03 U20"></label>
   </div>
-  <datalist id="ipList">${S.devices.filter(x=>x.id!==d.id&&x.type!=='server').flatMap(x=>(x.ips||[]).map(ip=>`<option value="${esc(ip)}">${esc(dname(x))}</option>`)).join('')}</datalist>
+  <datalist id="rackList">${(S.racks.length>800?(curRack?siblings(rack(curRack)):[]):S.racks).map(r=>`<option value="${esc(r.name)}">`).join('')}</datalist>
+  <datalist id="ipList">${S.devices.filter(x=>x.id!==d.id&&x.type!=='server'&&x.type!=='storage').flatMap(x=>(x.ips||[]).map(ip=>`<option value="${esc(ip)}">${esc(dname(x))}</option>`)).join('')}</datalist>
   <div class="sec"><h3>IP 주소</h3><div id="iprows"></div><button class="btn ghost sm" data-act="addIp">+ IP 추가</button></div>
   <div class="sec"><h3>NIC · 업링크 <span class="note" id="pcount"></span></h3>
     <div id="prows"></div>
@@ -382,8 +499,7 @@ function renderHist(k){
   box.dataset.for=h.inp;
   if(k==='id'){
     const uniq=candidates('id',q,S.devices.slice().reverse().map(d=>d.name));
-    const base=h.arr[0]||S.devices[S.devices.length-1]?.name,nx=!editDev?.id&&base?bumpId(q&&uniq[0]?uniq[0]:base):'';
-    box.innerHTML=chips(uniq,q,nx&&nx.toLowerCase()!==q?`<button type="button" class="next" data-fill="${esc(nx)}">＋ ${esc(nx)}</button>`:'')+(h.arr.length&&!q?`<button type="button" class="x" data-act="clearHist" data-k="id">기록 지우기</button>`:'');
+    box.innerHTML=chips(uniq,q).replace('<button type="button" data-fill','<button type="button" class="next" data-fill')+(h.arr.length&&!q?`<button type="button" class="x" data-act="clearHist" data-k="id">기록 지우기</button>`:'');
   }else{
     const uniq=candidates('model',q,S.devices.slice().reverse().map(d=>d.model));
     box.innerHTML=chips(uniq,q)+(h.arr.length&&!q?`<button type="button" class="x" data-act="clearHist" data-k="model">기록 지우기</button>`:'');
@@ -399,7 +515,7 @@ function hintHTML(r){
   if(!isIP(r.uip))return '<span style="color:var(--pink)">IP 형식 오류</span>';
   const b=devByIp(r.uip,editDev?.id);
   if(!b)return '<span class="tag t-ext">미등록 IP</span> 구성도에 IP로 표시';
-  const rid=$('#d_rack')?.value??editDev.rackId;
+  const rn=$('#d_rack')?.value,rid=rn!=null?(rackByName(rn)?.id||''):editDev.rackId;
   return `→ <b>${esc(dname(b))}</b> ${esc(where(b))}${b.rackId!==rid?' <span class="tag t-cross">다른 랙</span>':''}`;
 }
 function renderPorts(){
@@ -422,22 +538,26 @@ const dupMsg=(r,w)=>`업링크 중복입니다.\n\n${r.uip} 장비의 ${r.up} �
 function nextNic(){let n=1;while(editRows.some(r=>r.ap===`NIC${n}-P1`))n++;return n}
 async function saveDev(){
   const v=k=>$('#d_'+k).value.trim();
-  const name=v('name'),rackId=$('#d_rack').value,u=Math.round(parseFloat(v('u').replace(',','.'))*100)/100,size=v('size')===''?1:Math.round(parseFloat(v('size').replace(',','.'))*100)/100,err=$('#err');err.textContent='';
+  const name=v('name'),rackName=v('rack'),u=Math.round(parseFloat(v('u').replace(',','.'))*100)/100,size=v('size')===''?1:Math.round(parseFloat(v('size').replace(',','.'))*100)/100,err=$('#err');err.textContent='';
   if(!name){err.textContent='아이디를 입력하세요.';$('#d_name').focus();return}
-  if(S.devices.some(d=>d.id!==editDev.id&&d.name.toLowerCase()===name.toLowerCase())&&await pop(`아이디 "${name}"이(가) 이미 있습니다. 그래도 저장할까요?`,['취소','저장'])===0)return;
-  const ips=editIps.map(s=>s.trim()).filter(Boolean);
+    const ips=editIps.map(s=>s.trim()).filter(Boolean);
   const bad=ips.find(s=>!isIP(s));if(bad){await pop(badIpMsg(bad));return}
   if(new Set(ips.map(ipKey)).size!==ips.length){await pop('같은 IP가 두 번 입력되었습니다.');return}
   for(const ip of ips){const o=devByIp(ip,editDev.id);if(o&&await pop(`${ip} 은(는) 이미 ${dname(o)} (${where(o)}) 에 등록된 IP입니다.\n그래도 저장할까요?`,['취소','저장'])===0)return}
   const badU=editRows.find(r=>r.uip&&!isIP(r.uip));if(badU){await pop('업링크 장비 '+badIpMsg(badU.uip));return}
   for(let i=0;i<editRows.length;i++){const w=dupUplink(i);if(w&&await pop(dupMsg(editRows[i],w),['취소','그래도 저장'])===0)return}
   const self=editRows.find(r=>r.uip&&ips.some(x=>ipKey(x)===ipKey(r.uip)));if(self){await pop(`업링크 IP ${self.uip} 은(는) 이 장비 자신의 IP입니다.`);return}
-  if(rackId){const r=rack(rackId);
+  let r=null,newRack=null;
+  if(rackName){r=rackByName(rackName);if(!r){if(await pop(`랙 "${rackName}"이(가) 아직 없습니다.\n새 랙(42U)으로 만들고 저장할까요?`,['취소','랙 만들고 저장'])===0){$('#d_rack').focus();return}newRack=r={id:uid(),name:rackName,loc:curRack?(rack(curRack)?.loc||''):'',h:42,note:''}}}
+  const rackId=r?r.id:'';
+  if(r){
     if(!(u>=1)){err.textContent='위치(U)를 1 이상 숫자로 입력하세요. 예: 12 또는 12.5';$('#d_u').focus();return}
     if(!(size>0)){err.textContent='크기(U)를 숫자로 입력하세요. 예: 1, 2, 0.5';$('#d_size').focus();return}
     if(u+size-1>(+r.h||42)+1e-9&&rackId){err.textContent=`${r.name} 랙은 ${r.h}U까지입니다. (위치 ${nf(u)} + 크기 ${nf(size)}U → U${nf(u+size-1)}까지 차지)`;return}
-    const clash=S.devices.find(d=>d.rackId===rackId&&d.id!==editDev.id&&overlap(u,size,d.u,d.size));
+    const clash=newRack?null:devsIn(rackId).find(d=>d.id!==editDev.id&&overlap(u,size,d.u,d.size));
     if(clash){err.textContent=`${uTxt(clash)}에 ${dname(clash)}이(가) 있어 겹칩니다.`;return}}
+  if(newRack){S.racks.push(newRack);S.racks.sort((a,b)=>natural(a.name,b.name))}
+  if(rackId){S.meta.lastRack=rackId;if(rview==='one')curRack=rackId}
   const isNew=!editDev.id,id=editDev.id||uid(),d=isNew?{id}:dev(id);
   Object.assign(d,{name,type:$('#d_type').value,typeEtc:$('#d_type').value==='other'?v('etc'):'',rackId,u:u||1,size,model:v('model'),ips,dest:v('dest'),note:$('#d_note').value,checked:$('#d_ok').checked});
   if(isNew)S.devices.push(d);pushHist('id',name);pushHist('model',d.model);
@@ -447,14 +567,22 @@ async function saveDev(){
 }
 
 /* ---------- 구성도 (화면 · PDF 공용) ---------- */
+function scopeSeed(f){
+  if(f.startsWith('i:'))return new Set(idDevs(f.slice(2)).map(d=>d.id));
+  const rs=f.startsWith('g:')?S.racks.filter(r=>grpKey(r)===f.slice(2)):f.startsWith('m:')?f.slice(2).split(',').map(rack).filter(Boolean):[rack(f)].filter(Boolean);
+  const st=new Set();rs.forEach(r=>devsIn(r.id).forEach(d=>st.add(d.id)));return st;
+}
+const TOPO_MAX=350;
 function topoData(f){
   let E=S.links.filter(l=>dev(l.ad)&&(l.uip||l.unk)).map(l=>{const i=linkInfo(l);return {l,a:i.a,b:i.b,kind:i.kind,aid:l.ad,bid:i.b?i.b.id:(l.uip?'x:'+ipKey(l.uip):'u:')}});
   let devs;
-  if(f){E=E.filter(e=>e.a.rackId===f||e.b?.rackId===f);const keep=new Set(S.devices.filter(d=>d.rackId===f).map(d=>d.id));E.forEach(e=>{keep.add(e.aid);e.b&&keep.add(e.b.id)});devs=S.devices.filter(d=>keep.has(d.id))}
+  if(f){const sd=scopeSeed(f);E=E.filter(e=>sd.has(e.aid)||(e.b&&sd.has(e.b.id)));const keep=new Set(sd);E.forEach(e=>{keep.add(e.aid);e.b&&keep.add(e.b.id)});devs=[...keep].map(dev).filter(Boolean)}
   else{const linked=new Set(E.flatMap(e=>[e.aid,e.bid]));devs=S.devices.filter(d=>d.type!=='patch'||linked.has(d.id))}
+  if(devs.length>TOPO_MAX)return {tiers:[],E:[],tooBig:devs.length};
   const tierOf=d=>({firewall:1,waf:1,router:1,lb:1,switch:2}[d.type]??3);
-  const nodes={};
-  devs.forEach(d=>nodes[d.id]={id:d.id,label:dname(d),sub:where(d),sub2:ipsTxt(d),c:tcolor(d),tier:tierOf(d),rk:rackIdx(d.rackId),rid:d.rackId,u:d.u});
+  const nodes={},agg=devs.filter(d=>tierOf(d)===3).length>40,aid=d=>agg&&tierOf(d)===3?'a:'+(d.rackId||'none'):d.id;
+  devs.forEach(d=>{const id=aid(d);if(id.startsWith('a:')){const r=rack(d.rackId);if(!nodes[id])nodes[id]={id,label:r?'랙 '+r.name:'미배치 장비',sub:'눌러서 랙별 상세',sub2:'',n:0,c:'#8fd3ff',tier:3,rk:rackIdx(d.rackId),rid:d.rackId,u:0,agg:1};nodes[id].n++;nodes[id].sub2=`서버·장비 ${nodes[id].n}대`}else nodes[id]={id,label:dname(d),sub:where(d),sub2:ipsTxt(d),c:tcolor(d),tier:tierOf(d),rk:rackIdx(d.rackId),rid:d.rackId,u:d.u}});
+  if(agg){const m=new Map();E.forEach(e=>{const a=aid(e.a),b=e.b?aid(e.b):e.bid;if(a===b)return;const k=a+'|'+b+'|'+e.kind;if(m.has(k))m.get(k).cnt++;else m.set(k,{...e,aid:a,bid:b,cnt:1})});E=[...m.values()]}
   E.forEach(e=>{if(!e.b&&!nodes[e.bid]){nodes[e.bid]=e.l.uip?{id:e.bid,label:e.l.uip,sub:'미등록 장비',sub2:'',c:'#9aa7b8',tier:9,rk:1000,ext:1,u:0}:{id:'u:',label:'업링크 확인불가',sub:'현장 확인 필요',sub2:'',c:'#ffc857',tier:9,rk:1001,ext:1,u:0}}});
   Object.values(nodes).filter(n=>n.tier===9).forEach(n=>{const src=E.filter(e=>e.bid===n.id).map(e=>nodes[e.aid]?.tier??3);n.tier=Math.max(0,Math.min(...src,3)-1)});
   const keys=[...new Set(Object.values(nodes).map(n=>n.tier))].sort((a,b)=>a-b);
@@ -463,7 +591,7 @@ function topoData(f){
 }
 function topoSVG(f,o={}){
   const L=o.light,T=L?{node:'#f4f7fb',ext:'#fff',ink:'#0a2540',sub:'#4a6280',same:'#1f6fb2',cross:'#d6336c',ext2:'#7a8794',unk:'#c98a00',halo:'#fff',grp:'#8aa0b8'}:{node:'#123a62',ext:'#0b2238',ink:'#fff',sub:'#a9c3dc',same:'#8fd3ff',cross:'#ff5c8a',ext2:'#9aa7b8',unk:'#ffc857',halo:'#061a2e',grp:'#6f8fb0'};
-  const {tiers,E}=topoData(f);if(!tiers.length)return null;
+  const td=topoData(f);if(td.tooBig)return {tooBig:td.tooBig};const {tiers,E}=td;if(!tiers.length)return null;
   const NW=176,NH=60,GX=20,RG=34,GY=150,WY=44,PAD=40,MAXC=o.maxCols||12;
   const rows=[];tiers.forEach((t,ti)=>{for(let i=0;i<t.length;i+=MAXC)rows.push({ti,nodes:t.slice(i,i+MAXC),wrap:i>0})});
   rows.forEach(r=>{let x=0;r.xs=r.nodes.map((n,i)=>{if(i){x+=NW+GX;if(n.rk!==r.nodes[i-1].rk)x+=RG}return x});r.w=x+NW});
@@ -481,7 +609,7 @@ function topoSVG(f,o={}){
     if(s.sa==='top'&&s.sb==='top'){const lift=50+Math.abs(ax-bx)*.12;d=`M${ax},${ay} C${ax},${ay-lift} ${bx},${by-lift} ${bx},${by}`}else{const my=(ay+by)/2;d=`M${ax},${ay} C${ax},${my} ${bx},${my} ${bx},${by}`}
     paths+=`<path d="${d}" fill="none" stroke="${col[s.kind]}" stroke-width="${hl&&ok?3:2}" opacity="${ok?.95:.12}"${dash[s.kind]?` stroke-dasharray="${dash[s.kind]}"`:''}/>`;
     if((showPorts||hl||o.ports)&&ok){const lab=(x,y,t,dir,k)=>t?`<text x="${x}" y="${y+dir*(15+k)}" text-anchor="middle" font-size="11" fill="${T.ink}" stroke="${T.halo}" stroke-width="3.5" paint-order="stroke">${esc(t)}</text>`:'';
-      const da=s.sa==='top'?-1:1,db=s.sb==='top'?-1:1;labels+=lab(ax,ay+da*2,s.l.ap||(s.l.unk?'?':''),da,s.ak||0)+(s.kind!=='unk'?lab(bx,by+db*2,s.l.up||'?',db,s.bk||0):'')}});
+      const da=s.sa==='top'?-1:1,db=s.sb==='top'?-1:1;labels+=s.cnt>1||s.aid.startsWith('a:')?lab(ax,ay+da*2,'×'+s.cnt,da,s.ak||0):lab(ax,ay+da*2,s.l.ap||(s.l.unk?'?':''),da,s.ak||0)+(s.kind!=='unk'?lab(bx,by+db*2,s.l.up||'?',db,s.bk||0):'')}});
   const cut=(t,n)=>{t=String(t);return t.length>n?t.slice(0,n-1)+'…':t};
   const nodesSvg=Object.values(pos).map(p=>{const n=p.n,dim=hl&&n.id!==sel&&!near.has(n.id);
     return `<g data-node="${esc(n.id)}" style="cursor:pointer" opacity="${dim?.3:1}"><rect x="${p.x}" y="${p.y}" width="${NW}" height="${NH}" rx="8" fill="${n.ext?T.ext:T.node}" stroke="${n.id===sel&&hl?'#ffc857':n.c}" stroke-width="${n.id===sel&&hl?3:1.5}"${n.ext?' stroke-dasharray="4 3"':''}/><rect x="${p.x}" y="${p.y}" width="6" height="${NH}" rx="3" fill="${n.c}"/><text x="${p.x+14}" y="${p.y+20}" font-size="14" font-weight="700" fill="${T.ink}">${esc(cut(n.label,18))}</text><text x="${p.x+14}" y="${p.y+37}" font-size="11.5" fill="${T.ink}">${esc(cut(n.sub2||'',26))}</text><text x="${p.x+14}" y="${p.y+52}" font-size="11" fill="${T.sub}">${esc(cut(n.sub,24))}</text></g>`}).join('');
@@ -490,9 +618,14 @@ function topoSVG(f,o={}){
 }
 const FONT=`font-family="Hanken Grotesk,-apple-system,'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif"`;
 function renderTopo(){
-  const f=$('#tfilter'),cur=f.value;
-  f.innerHTML=`<option value="">전체 랙</option>`+S.racks.map(r=>`<option value="${r.id}"${r.id===cur?' selected':''}>랙 ${esc(r.name)} 기준 (다른 랙 연결 포함)</option>`).join('');
-  const box=$('#topo'),out=topoSVG(f.value);
+  if(topoF==null||(topoF&&!scopeValid(topoF)))topoF=defaultTopo();
+  const md=topoF.startsWith('i:')?'i':topoF.startsWith('g:')?'g':'r';
+  $('#tmode').value=topoF?md:$('#tmode').value;
+  $('#tval').value=topoF?(md==='i'?idName(topoF.slice(2)):md==='g'?topoF.slice(2):rack(topoF)?.name||''):'';
+  $('#tval').placeholder={i:'아이디 입력',r:'랙 번호 입력',g:'위치 입력'}[$('#tmode').value];
+  if(!topoF){$('#topo').innerHTML='<div class="empty" style="margin:16px">위에서 <b>아이디</b>, <b>랙 번호</b> 또는 <b>위치</b>를 입력하면 구성도가 그려집니다.</div>';$('#topo').style.height='';$('#tinfo').innerHTML='';return}
+  const box=$('#topo'),out=topoSVG(topoF);
+  if(out&&out.tooBig){box.innerHTML=`<div class="empty" style="margin:16px">이 범위에는 장비가 ${out.tooBig}대라 한 화면에 그리기 어렵습니다.<br>위에서 <b>위치</b>를 고르거나 <b>랙 번호</b>를 입력하세요.</div>`;box.style.height='';$('#tinfo').innerHTML='';return}
   $('#legend').innerHTML=[['same','#8fd3ff','','같은 랙 연결'],['cross','#ff5c8a','8 5','다른 랙 연결'],['ext','#9aa7b8','3 4','미등록 IP'],['unk','#ffc857','2 4','확인불가']].map(([,c,d,l])=>`<span><svg viewBox="0 0 26 8"><path d="M1 4H25" stroke="${c}" stroke-width="2.5"${d?` stroke-dasharray="${d}"`:''}/></svg>${l}</span>`).join('')+Object.entries(TYPES).filter(([k])=>k!=='patch').map(([,[l,c]])=>`<span><i style="background:${c}"></i>${l}</span>`).join('');
   if(!out){box.innerHTML=`<div class="empty" style="margin:16px">장비의 NIC · 업링크를 입력하면 구성도가 그려집니다.</div>`;box.style.height='';$('#tinfo').innerHTML='';return}
   const fit=Math.max(.6,Math.min(1,(box.clientWidth-4)/out.W)),z=zoom||fit,sl=box.scrollLeft,st=box.scrollTop,first=!box.querySelector('svg');
@@ -504,6 +637,7 @@ function renderTopo(){
 function renderInfo(){
   const box=$('#tinfo');if(!sel){box.innerHTML='<p class="note">장비를 누르면 연결된 선만 강조되고, 여기서 바로 수정할 수 있습니다.</p>';return}
   const d=dev(sel);
+  if(sel.startsWith('a:')){const r=rack(sel.slice(2));const ds=r?devsIn(r.id):[];box.innerHTML=`<div class="info"><div class="bar" style="margin-bottom:6px"><h3 class="grow">${r?'랙 '+esc(r.name):'미배치 장비'} 묶음</h3>${r?`<button class="btn sm" data-act="rackTopo" data-id="${r.id}">이 랙 구성도 보기</button><button class="btn ghost sm" data-open="${r.id}">랙 보기</button>`:''}<button class="btn ghost sm" data-act="unsel">선택 해제</button></div><p class="note" style="margin:0">장비가 많아 이 랙의 서버·장비 ${ds.filter(x=>!['firewall','waf','router','lb','switch'].includes(x.type)).length}대를 하나로 묶어 보여줍니다. 선 옆 ×숫자는 연결 개수입니다.</p></div>`;return}
   if(!d){const ls=S.links.filter(l=>sel==='u:'?(l.unk&&!l.uip):('x:'+ipKey(l.uip))===sel);
     box.innerHTML=`<div class="info"><div class="bar" style="margin-bottom:6px"><h3 class="grow">${sel==='u:'?'업링크 확인불가':esc(sel.slice(2))+' (미등록)'}</h3><button class="btn ghost sm" data-act="unsel">선택 해제</button></div><ul>${ls.map(l=>{const a=dev(l.ad);return `<li><b>${esc(dname(a))}</b> ${esc(l.ap||'포트 ?')} → ${esc(l.up||'?')}<span class="note">${esc(where(a))}</span><button class="btn ghost sm" data-dev="${l.ad}" style="margin-left:auto">수정</button></li>`}).join('')}</ul></div>`;return}
   const up=S.links.filter(l=>l.ad===sel),down=S.links.filter(l=>l.uip&&l.ad!==sel&&(d.ips||[]).some(x=>ipKey(x)===ipKey(l.uip)));
@@ -524,7 +658,9 @@ function renderCables(){
   const cnt=k=>S.links.filter(l=>linkInfo(l).kind===k).length;
   $('#csum').textContent=`${rows.length}개 표시 · 다른 랙 ${cnt('cross')} · 미등록 IP ${cnt('ext')} · 확인불가 ${cnt('unk')}`;
   const u=(v,unk)=>v?esc(v):(unk?'<span class="tag t-unk">확인불가</span>':'<span class="note">-</span>');
-  $('#ctb').innerHTML=rows.map(r=>`<tr data-dev="${r.l.ad}"><td><b>${esc(dname(r.a))}</b></td><td class="mono note">${esc(where(r.a))}</td><td class="mono" data-l="NIC">${u(r.l.ap,r.l.unk)}</td><td data-l="↑">${r.b?`<b>${esc(dname(r.b))}</b> <span class="note">${esc(where(r.b))}</span>`:''} ${r.kind!=='same'?`<span class="tag t-${r.kind}">${KIND[r.kind]}</span>`:''}</td><td class="mono">${u(r.l.up,r.l.unk)}</td><td class="mono">${u(r.l.uip,r.l.unk)}</td></tr>`).join('')||`<tr><td colspan="6" class="note">결선이 없습니다.</td></tr>`;
+  const shown=rows.slice(0,cLimit);
+  $('#ctb').innerHTML=shown.map(r=>`<tr data-dev="${r.l.ad}"><td><b>${esc(dname(r.a))}</b></td><td class="mono note">${esc(where(r.a))}</td><td class="mono" data-l="NIC">${u(r.l.ap,r.l.unk)}</td><td data-l="↑">${r.b?`<b>${esc(dname(r.b))}</b> <span class="note">${esc(where(r.b))}</span>`:''} ${r.kind!=='same'?`<span class="tag t-${r.kind}">${KIND[r.kind]}</span>`:''}</td><td class="mono">${u(r.l.up,r.l.unk)}</td><td class="mono">${u(r.l.uip,r.l.unk)}</td></tr>`).join('')||`<tr><td colspan="6" class="note">결선이 없습니다.</td></tr>`;
+  $('#cmore').innerHTML=rows.length>cLimit?`<button class="btn ghost" data-act="moreCables">${cLimit}/${rows.length} · 더 보기</button>`:'';
 }
 
 /* ---------- PDF ---------- */
@@ -533,30 +669,47 @@ const tw=(s,fs)=>{let w=0;for(const ch of String(s))w+=ch.charCodeAt(0)>0x2e80?f
 const fit=(s,fs,max)=>{s=String(s??'');if(tw(s,fs)<=max)return s;while(s&&tw(s+'…',fs)>max)s=s.slice(0,-1);return s+'…'};
 function pageHead(title,sub){const dt=new Date().toLocaleString('ko-KR');return `<rect width="${PW}" height="${PH}" fill="#fff"/><text x="30" y="44" font-size="22" font-weight="700" fill="#0a2540">${esc(title)}</text><text x="${PW-30}" y="44" font-size="12" fill="#4a6280" text-anchor="end">${esc((S.meta.project||'랙맵')+' · '+dt)}</text>${sub?`<text x="30" y="66" font-size="12" fill="#4a6280">${esc(sub)}</text>`:''}<path d="M30 76H${PW-30}" stroke="#c9d6e3"/>`}
 const wrapPage=b=>`<svg xmlns="http://www.w3.org/2000/svg" width="${PW}" height="${PH}" viewBox="0 0 ${PW} ${PH}" ${FONT}>${b}</svg>`;
-function rackPages(){
+function drawRack(r,x,y,w,uh,hl){
+  const H=+r.h||42,ds=devsIn(r.id);let b='';
+  b+=`<text x="${x}" y="${y-18}" font-size="17" font-weight="700" fill="#0a2540">랙 ${esc(r.name)}</text><text x="${x+w}" y="${y-18}" font-size="10.5" fill="#4a6280" text-anchor="end">${esc(fit(r.loc||'',10.5,w-90))}</text>`;
+  b+=`<rect x="${x}" y="${y}" width="${w}" height="${H*uh}" fill="#f7f9fc" stroke="#0a2540" stroke-width="1.5"/>`;
+  for(let u=1;u<=H;u++){const yy=y+(H-u)*uh;b+=`<path d="M${x} ${yy}H${x+w}" stroke="#e2e9f1" stroke-width=".6"/><text x="${x-4}" y="${yy+uh*.7}" font-size="${Math.min(9,uh*.6)}" fill="#7a8794" text-anchor="end">${u}</text>`}
+  ds.forEach(d=>{const yy=y+(H-(d.u+d.size-1))*uh,hh=d.size*uh,c=tcolor(d),fs=Math.min(11,uh*.66),mine=hl&&hl.has(d.id),op=hl&&!mine?' opacity=".3"':'';
+    b+=`<g${op}><rect x="${x+2}" y="${yy+1}" width="${w-4}" height="${hh-2}" rx="2" fill="${c}" fill-opacity="${mine?.5:.28}" stroke="${mine?'#0a2540':c}" stroke-width="${mine?1.6:1}"/><rect x="${x+2}" y="${yy+1}" width="4" height="${hh-2}" fill="${c}"/>`;
+    const nm=dname(d),ip=ipsTxt(d);
+    if(d.size<1.5){const by=yy+hh/2+fs*.36,ipf=fs*.9,nmax=w*.46,nw=Math.min(tw(nm,fs)*1.12+12,nmax+12);b+=`<text x="${x+10}" y="${by}" font-size="${fs}" font-weight="700" fill="#0a2540">${esc(fit(nm,fs*1.12,nmax))}</text><text x="${x+w-(d.checked?16:6)}" y="${by}" font-size="${ipf}" fill="#24405c" text-anchor="end">${esc(fit(ip,ipf,w-nw-(d.checked?26:16)))}</text>`}
+    else b+=`<text x="${x+10}" y="${yy+hh/2-2}" font-size="${fs+1}" font-weight="700" fill="#0a2540">${esc(fit(nm,fs+1,w-20))}</text><text x="${x+10}" y="${yy+hh/2+fs}" font-size="${fs*.92}" fill="#24405c">${esc(fit(ip,fs*.92,w-20))}</text>`;
+    if(d.checked)b+=`<text x="${x+w-5}" y="${d.size<1.5?yy+hh/2+fs*.36:yy+fs+1}" font-size="${fs*.8}" fill="#1a7f4b" text-anchor="end">✔</text>`;
+    b+='</g>'});
+  b+=`<text x="${x}" y="${y+H*uh+18}" font-size="11" fill="#4a6280">${ds.length}대 · ${nf(ds.reduce((s,d)=>s+d.size,0))}/${H}U 사용</text>`;
+  return b;
+}
+function rackPages(RS,hl,title){
   const out=[],per=4;
-  for(let i=0;i<S.racks.length;i+=per){
-    const rs=S.racks.slice(i,i+per),maxH=Math.max(...rs.map(r=>+r.h||42)),uh=Math.min(17,(PH-150)/maxH),slot=(PW-60)/per;
-    let b=pageHead(`랙 실장도 ${S.racks.length>per?`(${i/per+1}/${Math.ceil(S.racks.length/per)})`:''}`,'장비별 아이디 · IP');
-    rs.forEach((r,j)=>{const H=+r.h||42,x=30+j*slot+26,w=slot-40,y=118,ds=S.devices.filter(d=>d.rackId===r.id);
-      b+=`<text x="${x}" y="${y-18}" font-size="17" font-weight="700" fill="#0a2540">랙 ${esc(r.name)}</text><text x="${x+w}" y="${y-18}" font-size="10.5" fill="#4a6280" text-anchor="end">${esc(fit(r.loc||'',10.5,w-90))}</text>`;
-      b+=`<rect x="${x}" y="${y}" width="${w}" height="${H*uh}" fill="#f7f9fc" stroke="#0a2540" stroke-width="1.5"/>`;
-      for(let u=1;u<=H;u++){const yy=y+(H-u)*uh;b+=`<path d="M${x} ${yy}H${x+w}" stroke="#e2e9f1" stroke-width=".6"/><text x="${x-4}" y="${yy+uh*.7}" font-size="${Math.min(9,uh*.6)}" fill="#7a8794" text-anchor="end">${u}</text>`}
-      ds.forEach(d=>{const yy=y+(H-(d.u+d.size-1))*uh,hh=d.size*uh,c=tcolor(d),fs=Math.min(11,uh*.66);
-        b+=`<rect x="${x+2}" y="${yy+1}" width="${w-4}" height="${hh-2}" rx="2" fill="${c}" fill-opacity=".28" stroke="${c}"/><rect x="${x+2}" y="${yy+1}" width="4" height="${hh-2}" fill="${c}"/>`;
-        const nm=dname(d),ip=ipsTxt(d);
-        if(d.size<1.5){const by=yy+hh/2+fs*.36,ipf=fs*.9,nmax=w*.46,nw=Math.min(tw(nm,fs)*1.12+12,nmax+12);b+=`<text x="${x+10}" y="${by}" font-size="${fs}" font-weight="700" fill="#0a2540">${esc(fit(nm,fs*1.12,nmax))}</text><text x="${x+w-(d.checked?16:6)}" y="${by}" font-size="${ipf}" fill="#24405c" text-anchor="end">${esc(fit(ip,ipf,w-nw-(d.checked?26:16)))}</text>`}
-        else b+=`<text x="${x+10}" y="${yy+hh/2-2}" font-size="${fs+1}" font-weight="700" fill="#0a2540">${esc(fit(nm,fs+1,w-20))}</text><text x="${x+10}" y="${yy+hh/2+fs}" font-size="${fs*.92}" fill="#24405c">${esc(fit(ip,fs*.92,w-20))}</text>`;
-        if(d.checked)b+=`<text x="${x+w-5}" y="${d.size===1?yy+hh/2+fs*.36:yy+fs+1}" font-size="${fs*.8}" fill="#1a7f4b" text-anchor="end">✔</text>`});
-      b+=`<text x="${x}" y="${y+H*uh+18}" font-size="11" fill="#4a6280">${ds.length}대 · ${nf(ds.reduce((s,d)=>s+d.size,0))}/${H}U 사용</text>`});
+  for(let i=0;i<RS.length;i+=per){
+    const rs=RS.slice(i,i+per),maxH=Math.max(...rs.map(r=>+r.h||42)),uh=Math.min(17,(PH-150)/maxH),slot=(PW-60)/per;
+    let b=pageHead(`${title?title+' — ':''}랙 실장도 ${RS.length>per?`(${i/per+1}/${Math.ceil(RS.length/per)})`:''}`,`${[...new Set(rs.map(grpKey))].join(', ')} · 장비별 아이디 · IP${hl?' · 진하게: 해당 아이디 장비와 업링크 장비':''}`);
+    rs.forEach((r,j)=>{b+=drawRack(r,30+j*slot+26,118,slot-40,uh,hl)});
     out.push(wrapPage(b));
   }
   return out;
 }
+const LEG='실선: 같은 랙 · 분홍 점선: 다른 랙 연결 · 회색 점선: 미등록 IP · 노란 점선: 확인불가 · 선 끝 글자는 포트명';
+function comboPage(RS,f,title,hl){
+  const n=RS.length,maxH=Math.max(...RS.map(r=>+r.h||42)),uh=Math.min(15,(PH-170)/maxH),rw=n===1?220:n===2?180:140,leftW=n*(rw+30);
+  let b=pageHead(`${title} — 랙 실장도 · 구성도`,LEG+(hl?' · 진하게: 해당 아이디 장비와 업링크 장비':''));
+  RS.forEach((r,j)=>{b+=drawRack(r,30+22+j*(rw+30),118,rw,uh,hl)});
+  const x0=30+leftW+16,aw=PW-30-x0,ah=PH-130;
+  b+=`<path d="M${x0-8} 96V${PH-30}" stroke="#d5dfe9"/>`;
+  const o=topoSVG(f,{light:true,ports:true,maxCols:Math.max(2,Math.floor(aw/196))});
+  if(o&&!o.tooBig){const sc=Math.min(aw/o.W,ah/o.H,1.3),w=o.W*sc,h=o.H*sc;b+=`<svg x="${x0+(aw-w)/2}" y="100" width="${w}" height="${h}" viewBox="0 0 ${o.W} ${o.H}">${o.body}</svg>`}
+  else b+=`<text x="${x0+aw/2}" y="${PH/2}" text-anchor="middle" font-size="14" fill="#7a8794">연결(업링크) 정보가 없습니다</text>`;
+  return wrapPage(b);
+}
 function topoPage(f,title){
-  const o=topoSVG(f,{light:true,ports:true,maxCols:10});if(!o)return null;
+  const o=topoSVG(f,{light:true,ports:true,maxCols:10});if(!o||o.tooBig)return null;
   const sc=Math.min((PW-60)/o.W,(PH-130)/o.H,1.4),w=o.W*sc,h=o.H*sc;
-  let b=pageHead(title,'실선: 같은 랙 · 분홍 점선: 다른 랙 연결 · 회색 점선: 미등록 IP · 노란 점선: 확인불가 · 선 끝 글자는 포트명');
+  let b=pageHead(title,LEG);
   b+=`<svg x="${(PW-w)/2}" y="96" width="${w}" height="${h}" viewBox="0 0 ${o.W} ${o.H}">${o.body}</svg>`;
   return wrapPage(b);
 }
@@ -570,26 +723,67 @@ function tablePages(title,cols,rows){
   }
   return out;
 }
-function devRows(){return S.devices.slice().sort((a,b)=>rackIdx(a.rackId)-rackIdx(b.rackId)||b.u-a.u).map(d=>[rack(d.rackId)?.name||'미배치',uTxt(d),dname(d),ipsTxt(d),tlabel(d),d.model||'',d.dest||'',d.checked?'O':''])}
-function linkRows(){return cableRows().map(r=>[dname(r.a),where(r.a),r.l.ap||(r.l.unk?'확인불가':''),r.l.uip||(r.l.unk?'확인불가':''),r.b?`${dname(r.b)} (${where(r.b)})`:(r.l.uip?'미등록':''),r.l.up||(r.l.unk?'확인불가':''),r.kind==='same'?'':KIND[r.kind]])}
+function devRows(seed){return (seed?[...seed].map(dev).filter(Boolean):S.devices).slice().sort((a,b)=>rackIdx(a.rackId)-rackIdx(b.rackId)||b.u-a.u).map(d=>[rack(d.rackId)?.name||'미배치',uTxt(d),dname(d),ipsTxt(d),tlabel(d),d.model||'',d.dest||'',d.checked?'O':''])}
+function linkRows(seed){return cableRows().filter(r=>!seed||seed.has(r.a.id)).map(r=>[dname(r.a),where(r.a),r.l.ap||(r.l.unk?'확인불가':''),r.l.uip||(r.l.unk?'확인불가':''),r.b?`${dname(r.b)} (${where(r.b)})`:(r.l.uip?'미등록':''),r.l.up||(r.l.unk?'확인불가':''),r.kind==='same'?'':KIND[r.kind]])}
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
-async function getJsPDF(){if(window.jspdf)return window.jspdf.jsPDF;try{await loadScript('jspdf.umd.min.js')}catch(e){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js')}return window.jspdf.jsPDF}
+async function getJsPDF(){if(window.jspdf)return window.jspdf.jsPDF;try{await loadScript('jspdf.umd.min.js')}catch(e){throw new Error('PDF 모듈(jspdf.umd.min.js)을 찾을 수 없습니다')}return window.jspdf.jsPDF}
 function svgToPng(svg){return new Promise((ok,no)=>{const img=new Image();img.onload=()=>{const sc=2,c=document.createElement('canvas');c.width=PW*sc;c.height=PH*sc;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);ok(c.toDataURL('image/png'))};img.onerror=()=>no(new Error('그림 변환 실패'));img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)})}
+let pdfPre=null;
+function openPdf(pre){
+  const gs=groups();
+  if(!pre){if(view==='topo'&&topoF)pre=topoF.startsWith('i:')?{t:'id',v:topoF.slice(2)}:topoF.startsWith('g:')?{t:'grp',v:topoF.slice(2)}:{t:'rack',v:topoF};
+    else if(view==='racks'&&rview==='id'&&curId)pre={t:'id',v:curId};else if(rack(curRack))pre={t:'rack',v:curRack};else pre={t:'id',v:''}}
+  pdfPre=pre;
+  const rv=pre.t==='rack'?(rack(pre.v)?.name||''):'',iv=pre.t==='id'?idName(pre.v):'';
+  openSheet(`<h2>PDF 내려받기</h2>
+  <div class="sec" style="margin-top:0"><h3>범위</h3>
+    <label class="opt"><input type="radio" name="ps" value="id"${pre.t==='id'?' checked':''}> 아이디 <input id="pid" value="${esc(iv)}" placeholder="예: 고객사 아이디" list="pidList" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><datalist id="pidList"></datalist></label>
+    <label class="opt"><input type="radio" name="ps" value="rack"${pre.t==='rack'?' checked':''}> 랙 번호 (여러 개는 쉼표) <input id="prk" value="${esc(rv)}" placeholder="예: A01, A02" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+    <label class="opt"><input type="radio" name="ps" value="grp"${pre.t==='grp'?' checked':''}> 위치 <select id="pg">${gs.map(([k,rs])=>`<option value="${esc(k)}"${pre.t==='grp'&&pre.v===k?' selected':''}>${esc(k)} · 랙 ${rs.length}</option>`).join('')}</select></label>
+  </div>
+  <div class="sec"><h3>포함할 내용</h3>
+    <label class="opt"><input type="checkbox" id="pi_r" checked> 랙 실장도</label>
+    <label class="opt"><input type="checkbox" id="pi_t" checked> 네트워크 구성도 <span class="note">(랙 3개 이하면 실장도와 한 장에)</span></label>
+    <label class="opt"><input type="checkbox" id="pi_d"> 장비 목록</label>
+    <label class="opt"><input type="checkbox" id="pi_l"> NIC · 업링크 결선표</label>
+  </div>
+  <p class="note" id="pest"></p>
+  <div class="row"><button class="btn ghost" data-act="close">취소</button><button class="btn" data-act="makePdf">PDF 만들기</button></div>`);
+  const upd=()=>{const o=pdfOpts();$('#pest').textContent=o.racks.length?`${o.title} · 랙 ${o.racks.length}개 · 장비 ${o.seed.size}대 · 약 ${o.est}쪽${o.est>80?' — 쪽수가 많아 폰에서는 오래 걸리거나 실패할 수 있습니다.':''}`:(o.err||'범위를 입력하세요.')};
+  SI.querySelectorAll('input,select').forEach(el=>{el.addEventListener('change',upd);el.addEventListener('input',upd)});
+  [['pid','id'],['prk','rack'],['pg','grp']].forEach(([i,v])=>$('#'+i).addEventListener('focus',()=>{SI.querySelector(`[name=ps][value=${v}]`).checked=true;upd()}));
+  $('#pid').addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase();$('#pidList').innerHTML=q?[...ix().NM.values()].filter(x=>x.name.toLowerCase().includes(q)).slice(0,30).map(x=>`<option value="${esc(x.name)}">`).join(''):''});
+  upd();
+}
+function pdfOpts(){
+  const m=SI.querySelector('[name=ps]:checked')?.value||'id';let racks=[],title='',f='',hl=null,seed=new Set(),err='';
+  if(m==='id'){const v=$('#pid').value.trim();const ds=v?idDevs(v):[];if(v&&!ds.length)err=`아이디 "${v}" 장비가 없습니다.`;if(ds.length){const nm=idName(v);title='아이디 '+nm;ds.forEach(d=>seed.add(d.id));hl=idFocus(v);racks=focusRacks(hl);f='i:'+nm}}
+  else if(m==='rack'){const names=$('#prk').value.split(/[,\s]+/).filter(Boolean),miss=names.filter(n=>!rackByName(n));if(miss.length)err=`없는 랙: ${miss.join(', ')}`;racks=[...new Set(names.map(rackByName).filter(Boolean))];if(racks.length){title='랙 '+racks.map(r=>r.name).slice(0,6).join(', ')+(racks.length>6?' 외':'');f=racks.length===1?racks[0].id:'m:'+racks.map(r=>r.id).join(',')}}
+  else{const k=$('#pg').value;racks=S.racks.filter(r=>grpKey(r)===k);title=k;f='g:'+k}
+  if(m!=='id')racks.forEach(r=>devsIn(r.id).forEach(d=>seed.add(d.id)));
+  const inc={r:$('#pi_r').checked,t:$('#pi_t').checked,d:$('#pi_d').checked,l:$('#pi_l').checked};
+  const combo=inc.r&&inc.t&&racks.length<=3,nl=inc.l?S.links.filter(l=>seed.has(l.ad)).length:0;
+  const est=(combo?1:(inc.t?1:0)+(inc.r?Math.ceil(racks.length/4):0))+(inc.d?Math.ceil(seed.size/29):0)+(inc.l?Math.ceil(nl/29):0);
+  return {m,racks,seed,inc,title,f,hl,combo,est,err};
+}
 let busy=false;
-async function makePdf(btn){
-  if(busy)return;busy=true;document.querySelectorAll('[data-act=pdf]').forEach(b=>b.disabled=true);toast('PDF 만드는 중…');
+async function makePdf(){
+  if(busy)return;const o=pdfOpts();if(!o.racks.length){toast(o.err||'범위를 입력하세요');return}
+  busy=true;const btn=SI.querySelector('[data-act=makePdf]');if(btn){btn.disabled=true;btn.textContent='만드는 중…'}
   try{
-    const pages=[...rackPages()];
-    const t=topoPage('','네트워크 구성도 — 전체');if(t)pages.push(t);
-    if(S.racks.length>1)S.racks.forEach(r=>{if(S.links.some(l=>{const i=linkInfo(l);return i.a?.rackId===r.id||i.b?.rackId===r.id})){const p=topoPage(r.id,`네트워크 구성도 — 랙 ${r.name} 기준`);if(p)pages.push(p)}});
-    pages.push(...tablePages('장비 목록',[['랙',.07],['U',.06],['아이디',.15],['IP',.22],['종류',.1],['모델',.16],['이전 후 위치',.17],['확인',.07]],devRows()));
-    pages.push(...tablePages('NIC · 업링크 결선표',[['아이디',.14],['위치',.12],['NIC 포트',.11],['업링크 IP',.14],['업링크 장비',.26],['업링크 포트',.12],['비고',.11]],linkRows()));
+    const pages=[];
+    if(o.combo)pages.push(comboPage(o.racks,o.f,o.title,o.hl));
+    else{if(o.inc.t){const p=topoPage(o.f,`${o.title} — 네트워크 구성도`);if(p)pages.push(p)}if(o.inc.r)pages.push(...rackPages(o.racks,o.hl,o.title))}
+    if(o.inc.d)pages.push(...tablePages(`${o.title} — 장비 목록`,[['랙',.07],['U',.08],['아이디',.15],['IP',.21],['종류',.09],['모델',.16],['이전 후 위치',.17],['확인',.07]],devRows(o.seed)));
+    if(o.inc.l)pages.push(...tablePages(`${o.title} — NIC · 업링크 결선표`,[['아이디',.14],['위치',.12],['NIC 포트',.11],['업링크 IP',.14],['업링크 장비',.26],['업링크 포트',.12],['비고',.11]],linkRows(o.seed)));
     if(!pages.length){toast('내보낼 내용이 없습니다');return}
     const J=await getJsPDF(),doc=new J({orientation:'landscape',unit:'mm',format:'a4',compress:true});
-    for(let i=0;i<pages.length;i++){const png=await svgToPng(pages[i]);if(i)doc.addPage();doc.addImage(png,'PNG',0,0,297,210,undefined,'FAST')}
-    await saveFile(`랙맵-${stamp()}.pdf`,doc.output('arraybuffer'),'application/pdf');
+    for(let i=0;i<pages.length;i++){if(btn)btn.textContent=`만드는 중… ${i+1}/${pages.length}쪽`;const png=await svgToPng(pages[i]);if(i)doc.addPage();doc.addImage(png,'PNG',0,0,297,210,undefined,'FAST')}
+    const fn=`랙맵-${String(o.title).replace(/[\\/:*?"<>|]/g,'_').slice(0,40)}-${stamp()}.pdf`;
+    closeSheet();
+    await saveFile(fn,doc.output('arraybuffer'),'application/pdf');
   }catch(e){toast('PDF 생성 실패: '+(e.message||e))}
-  finally{busy=false;document.querySelectorAll('[data-act=pdf]').forEach(b=>b.disabled=false)}
+  finally{busy=false;if(btn&&btn.isConnected){btn.disabled=false;btn.textContent='PDF 만들기'}}
 }
 
 /* ---------- 데이터 ---------- */
@@ -599,7 +793,8 @@ function renderData(){
   <div class="stats"><div><b>${S.racks.length}</b><span>랙</span></div><div><b>${S.devices.length}</b><span>장비</span></div><div><b>${S.links.filter(l=>l.uip).length}</b><span>업링크 연결</span></div><div><b>${S.links.filter(l=>l.unk).length}</b><span>확인불가 포트</span></div></div>
   <label class="f" style="margin-bottom:14px"><span>프로젝트 이름 (PDF 머리글에 표시)</span><input id="pname" value="${esc(S.meta.project)}" placeholder="예: 본사 전산실 → IDC 이전"></label>
   <div class="cards">
-    <div class="card"><h3>PDF 내려받기</h3><p>랙 실장도(아이디·IP), 전체 구성도, 랙별 구성도, 장비 목록, 결선표를 A4 가로 PDF 한 파일로 만듭니다.</p><div class="bar"><button class="btn" data-act="pdf">PDF 만들기</button></div></div>
+    <div class="card"><h3>PDF 내려받기</h3><p>범위(랙·위치·전체)를 골라 랙 실장도, 구성도, 장비 목록, 결선표를 A4 가로 PDF로 만듭니다.</p><div class="bar"><button class="btn" data-act="pdf">PDF 만들기</button></div></div>
+    <div class="card"><h3>개인정보 · 저장 위치</h3><p>입력한 랙·장비·IP 정보는 <b>이 폰 안에만</b> 저장되며, 앱은 외부 서버와 통신하지 않도록 차단되어 있습니다. 데이터가 폰 밖으로 나가는 경우는 직접 JSON·PDF·CSV 파일을 저장하거나 공유할 때뿐입니다.</p></div>
     <div class="card"><h3>백업 · 다른 기기로 옮기기</h3><p>데이터는 이 기기 안에만 저장됩니다(${(sz/1024).toFixed(1)} KB). 작업 후 JSON으로 백업하고, 다른 기기에서는 같은 앱에서 불러오세요.</p>
       <div class="bar"><button class="btn" data-act="exportJson">JSON 백업</button><button class="btn ghost" data-act="importJson">JSON 불러오기</button><button class="btn ghost" data-act="copyJson">복사</button></div></div>
     <div class="card"><h3>엑셀용 CSV</h3><p>장비 목록과 결선표를 CSV로 저장합니다(엑셀 한글 깨짐 없음).</p>
@@ -621,16 +816,16 @@ async function saveFile(name,data,mime){
   try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);toast('저장했습니다: '+name)}catch(e){toast('파일 저장 실패')}
 }
 const csv=rows=>'﻿'+rows.map(r=>r.map(v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
-function importObj(o){o=migrate(o);o.meta.sample=false;S=o;save();sel='';render();toast(`불러왔습니다: 랙 ${o.racks.length} · 장비 ${o.devices.length}`)}
+function importObj(o){o=migrate(o);o.meta.sample=false;S=o;curRack='';curId='';rview='one';topoF=null;save();sel='';render();toast(`불러왔습니다: 랙 ${o.racks.length} · 장비 ${o.devices.length}`)}
 $('#fileIn').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>importObj(JSON.parse(t))).catch(err=>pop('불러오기 실패: '+err.message)).finally(()=>e.target.value='')});
 const empty=()=>({v:2,meta:{project:'',sample:false},racks:[],devices:[],links:[]});
 
 /* ---------- 이벤트 ---------- */
 const acts={
-  close:closeSheet,newRack:()=>openRack(''),newDev:()=>{if(!S.racks.length){openRack('');toast('먼저 랙을 추가하세요');return}openDev('')},
-  saveRack:b=>saveRack(b.dataset.id),saveDev,pdf:makePdf,
+  close:closeSheet,newRack:()=>openRack(''),newDev:()=>openDev(''),toList,openAll:()=>{groups().forEach(([k])=>openG.add(k));saveOpenG();renderRacks()},closeAll:()=>{openG.clear();saveOpenG();renderRacks()},moreCables:()=>{cLimit+=300;renderCables()},makePdf,rackTopo:b=>{topoF=b.dataset.id;sel='';zoom=0;$('#topo').innerHTML='';go('topo')},mode:b=>{rview=b.dataset.m;if(rview==='one'&&!rack(curRack))curRack=defaultRack();renderRacks();window.scrollTo(0,0)},pickId:b=>{curId=b.dataset.v;renderRacks()},pdfFor:b=>openPdf({t:b.dataset.t,v:b.dataset.v}),newDevId:()=>openDev(''),
+  saveRack:b=>saveRack(b.dataset.id),saveDev,pdf:()=>openPdf(),
   copyDev:b=>{const id=b.dataset.id;closeSheet();openDev('',null,null,id)},
-  delRack:b=>twoTap(b,()=>{const id=b.dataset.id;S.devices.forEach(d=>{if(d.rackId===id)d.rackId=''});S.racks=S.racks.filter(r=>r.id!==id);save();closeSheet();render();toast('랙을 삭제했습니다. 장비는 미배치로 옮겼습니다')}),
+  delRack:b=>twoTap(b,()=>{const id=b.dataset.id;S.devices.forEach(d=>{if(d.rackId===id)d.rackId=''});S.racks=S.racks.filter(r=>r.id!==id);if(curRack===id)curRack='';save();closeSheet();render();toast('랙을 삭제했습니다. 장비는 미배치로 옮겼습니다')}),
   delDev:b=>twoTap(b,()=>{const id=b.dataset.id;S.devices=S.devices.filter(d=>d.id!==id);S.links=S.links.filter(l=>l.ad!==id);if(sel===id)sel='';save();closeSheet();render();toast('장비를 삭제했습니다')}),
   addIp:()=>{editIps.push('');renderIps();$(`[data-ip="${editIps.length-1}"]`).focus()},
   rmIp:b=>{editIps.splice(+b.dataset.i,1);renderIps()},
@@ -651,10 +846,10 @@ const acts={
 };
 document.addEventListener('click',e=>{
   const fl=e.target.closest('[data-fill]');if(fl){e.preventDefault();const bx=fl.closest('.idh'),i=$('#'+bx.dataset.for);i.value=fl.dataset.fill;i.focus();i.setSelectionRange(i.value.length,i.value.length);renderHist(bx.id==='mdHist'?'model':'id');return}
-  const t=e.target.closest('[data-act],[data-add],[data-dev],[data-rack],[data-nav],[data-node],[data-showrack]');if(!t)return;
+  const t=e.target.closest('[data-act],[data-add],[data-dev],[data-rack],[data-nav],[data-node],[data-open]');if(!t)return;
+  if(t.dataset.open!==undefined&&!t.dataset.act){if(t.dataset.open)openRackView(t.dataset.open);return}
   if(t.dataset.act){acts[t.dataset.act]?.(t);return}
   if(t.dataset.nav){go(t.dataset.nav);return}
-  if(t.dataset.showrack){showRack(t.dataset.showrack);return}
   if(t.dataset.add){openDev('',t.dataset.add,+t.dataset.u);return}
   if(t.dataset.rack){openRack(t.dataset.rack);return}
   if(t.dataset.node){sel=sel===t.dataset.node?'':t.dataset.node;renderTopo();return}
@@ -675,16 +870,32 @@ SI.addEventListener('change',async e=>{const t=e.target;
   const isIpField=t.dataset.ip!=null||t.dataset.k==='uip',v=t.value.trim();
   if(isIpField&&v&&!isIP(v)){t.classList.add('bad');await pop(badIpMsg(v));t.focus();t.select();return}
   if(t.dataset.k==='uip'||t.dataset.k==='up'){const i=+t.dataset.i,w=dupUplink(i),pin=document.querySelector(`[data-i="${i}"][data-k="up"]`);pin&&pin.classList.toggle('bad',!!w);if(w){await pop(dupMsg(editRows[i],w));pin&&pin.focus()}}});
-$('#tfilter').addEventListener('change',()=>{sel='';zoom=0;$('#topo').innerHTML='';renderTopo()});
+const scopeValid=f=>f.startsWith('i:')?idDevs(f.slice(2)).length>0:f.startsWith('g:')?S.racks.some(r=>grpKey(r)===f.slice(2)):!!rack(f);
+const defaultTopo=()=>rview==='id'&&curId&&idDevs(curId).length?'i:'+curId:(rack(curRack)?curRack:(defaultRack()||''));
+const setTopo=f=>{topoF=f;sel='';zoom=0;$('#topo').innerHTML='';renderTopo()};
+$('#tmode').addEventListener('change',e=>{$('#tval').value='';$('#tval').placeholder={i:'아이디 입력',r:'랙 번호 입력',g:'위치 입력'}[e.target.value];$('#tvList').innerHTML='';$('#tval').focus()});
+$('#tval').addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase(),m=$('#tmode').value;if(!q){$('#tvList').innerHTML='';return}
+  const list=m==='i'?[...ix().NM.values()].filter(x=>x.name.toLowerCase().includes(q)).slice(0,30).map(x=>x.name):m==='r'?S.racks.filter(r=>String(r.name).toLowerCase().includes(q)).slice(0,30).map(r=>r.name):groups().map(g=>g[0]).filter(k=>k.toLowerCase().includes(q)).slice(0,30);
+  $('#tvList').innerHTML=list.map(v=>`<option value="${esc(v)}">`).join('')});
+$('#tval').addEventListener('change',e=>{const v=e.target.value.trim(),m=$('#tmode').value;if(!v)return;
+  if(m==='i'){if(!idDevs(v).length){toast(`아이디 "${v}" 장비가 없습니다`);return}setTopo('i:'+idName(v))}
+  else if(m==='r'){const r=rackByName(v);if(!r){toast(`랙 "${v}"이(가) 없습니다`);return}setTopo(r.id)}
+  else{const g=groups().find(([k])=>k.toLowerCase()===v.toLowerCase());if(!g){toast(`위치 "${v}"이(가) 없습니다`);return}setTopo('g:'+g[0])}});
 const zf=k=>{const s=$('#topo svg');if(!s)return;zoom=Math.min(3,Math.max(.2,(zoom||s.clientWidth/s.viewBox.baseVal.width)*k));renderTopo()};
 $('#zIn').addEventListener('click',()=>zf(1.25));$('#zOut').addEventListener('click',()=>zf(1/1.25));$('#zFit').addEventListener('click',()=>{zoom=0;renderTopo()});
 $('#tPorts').addEventListener('click',e=>{showPorts=!showPorts;e.currentTarget.setAttribute('aria-pressed',showPorts);e.currentTarget.textContent=showPorts?'포트명 숨기기':'포트명 표시';renderTopo()});
-$('#cq').addEventListener('input',renderCables);$('#ckind').addEventListener('change',renderCables);
+$('#cq').addEventListener('input',()=>{cLimit=300;renderCables()});$('#ckind').addEventListener('change',()=>{cLimit=300;renderCables()});
 const topoRO=new ResizeObserver(()=>{if(view==='topo'&&!zoom)renderTopo()});topoRO.observe($('#topo'));
 
+document.addEventListener('toggle',e=>{const d=e.target;if(!d.classList||!d.classList.contains('grp'))return;const k=d.dataset.g;if(d.open){openG.add(k);const t=d.querySelector('.tiles');if(!t.children.length)t.innerHTML=groups().find(g=>g[0]===k)?.[1].map(tileHTML).join('')||''}else openG.delete(k);saveOpenG()},true);
 function go(v){view=v;['racks','topo','cables','data'].forEach(k=>{$('#v-'+k).hidden=k!==v;document.querySelector(`[data-nav="${k}"]`).setAttribute('aria-current',k===v?'page':'false')});render();window.scrollTo(0,0)}
 function render(){status();({racks:renderRacks,topo:renderTopo,cables:renderCables,data:renderData})[view]()}
-go('racks');
+(async()=>{
+  $('#v-racks').innerHTML='<p class="note">불러오는 중…</p>';
+  S=(await load())||sample();IX=null;
+  const m=location.hash.match(/^#r-(\w+)/);if(m&&rack(m[1]))curRack=m[1];
+  go('racks');
+})();
 
 if(window.claude&&window.claude.use){window.claude.use('downloads').then(x=>{dl=x}).catch(()=>{})}
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.claude){navigator.serviceWorker.register('sw.js').catch(()=>{})}
