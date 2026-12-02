@@ -211,8 +211,11 @@ const KEY='rackmap.v1', UH=28;
 const TYPES={server:['서버','#8fd3ff'],storage:['스토리지','#ffc857'],switch:['스위치','#ff5c8a'],router:['라우터/L3','#ff9ec0'],firewall:['방화벽','#ff9f6b'],waf:['웹방화벽','#ffb38a'],lb:['L4/로드밸런서','#f7a8ff'],patch:['패치패널','#9aa7b8'],other:['기타','#b9a5ff']};
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,10);
-let idHist=[];try{idHist=JSON.parse(localStorage.getItem('rackmap.idhist')||'[]')}catch(e){}
-const pushId=n=>{idHist=[n,...idHist.filter(x=>x!==n)].slice(0,30);try{localStorage.setItem('rackmap.idhist',JSON.stringify(idHist))}catch(e){}};
+const HMAX=100,HSHOW=15;
+const HIST={id:{key:'rackmap.idhist',inp:'d_name',box:'idHist',arr:[]},model:{key:'rackmap.modelhist',inp:'d_model',box:'mdHist',arr:[]}};
+for(const h of Object.values(HIST)){try{h.arr=JSON.parse(localStorage.getItem(h.key)||'[]')}catch(e){}}
+const pushHist=(k,v)=>{v=String(v||'').trim();if(!v)return;const h=HIST[k];h.arr=[v,...h.arr.filter(x=>x.toLowerCase()!==v.toLowerCase())].slice(0,HMAX);try{localStorage.setItem(h.key,JSON.stringify(h.arr))}catch(e){}};
+const idHist=HIST.id.arr;
 let S, memOnly=false, view='racks', query='', zoom=0, showPorts=false, sel='', editRows=[], editIps=[], editDev=null, dl=null;
 
 /* ---------- IP ---------- */
@@ -351,10 +354,9 @@ function openDev(id,rackId,u,copyFrom){
     <label class="f"><span>랙 번호</span><select id="d_rack"><option value="">미배치</option>${S.racks.map(r=>`<option value="${r.id}"${r.id===d.rackId?' selected':''}>${esc(r.name)}</option>`).join('')}</select></label>
     <label class="f"><span>시작 U (아래쪽)</span><input id="d_u" type="number" inputmode="numeric" min="1" value="${esc(d.u)}"></label>
     <label class="f"><span>높이 (U)</span><input id="d_size" type="number" inputmode="numeric" min="1" max="20" value="${esc(d.size)}"></label>
-    <label class="f"><span>모델</span><input id="d_model" value="${esc(d.model)}" list="modelList"></label>
+    <label class="f" style="grid-column:1/-1"><span>모델</span><input id="d_model" value="${esc(d.model)}" autocomplete="off" spellcheck="false" placeholder="예: Dell R650"><div class="idh" id="mdHist"></div></label>
     <label class="f"><span>이전 후 위치</span><input id="d_dest" value="${esc(d.dest)}" placeholder="예: B동 C03 U20"></label>
   </div>
-  <datalist id="modelList">${[...new Set(S.devices.map(x=>x.model).filter(Boolean))].map(m=>`<option value="${esc(m)}">`).join('')}</datalist>
   <datalist id="ipList">${S.devices.filter(x=>x.id!==d.id&&x.type!=='server').flatMap(x=>(x.ips||[]).map(ip=>`<option value="${esc(ip)}">${esc(dname(x))}</option>`)).join('')}</datalist>
   <div class="sec"><h3>IP 주소</h3><div id="iprows"></div><button class="btn ghost sm" data-act="addIp">+ IP 추가</button></div>
   <div class="sec"><h3>NIC · 업링크 <span class="note" id="pcount"></span></h3>
@@ -366,17 +368,25 @@ function openDev(id,rackId,u,copyFrom){
   <label style="display:flex;align-items:center;gap:10px;margin-top:10px;min-height:44px"><input type="checkbox" id="d_ok" style="width:22px;height:22px;min-height:0"${d.checked?' checked':''}> 현장 실사 확인 완료</label>
   <div class="err" id="err"></div>
   <div class="row">${id?`<button class="btn danger left" data-act="delDev" data-id="${id}">삭제</button><button class="btn ghost" data-act="copyDev" data-id="${id}">복제</button>`:''}<button class="btn ghost" data-act="close">취소</button><button class="btn" data-act="saveDev">저장</button></div>`);
-  renderIps();renderPorts();renderIdHist();
+  renderIps();renderPorts();renderIdHist();renderHist('model');
   if(!id)setTimeout(()=>$('#d_name').focus(),50);
 }
 function bumpId(n){const m=String(n).match(/^(.*?)(\d+)(\D*)$/);if(!m)return '';const taken=new Set(S.devices.map(d=>d.name.toLowerCase()));let k=+m[2];for(let i=0;i<999;i++){k++;const c=m[1]+String(k).padStart(m[2].length,'0')+m[3];if(!taken.has(c.toLowerCase()))return c}return ''}
-function renderIdHist(){
-  const box=$('#idHist');if(!box)return;const q=$('#d_name').value.trim().toLowerCase();
-  const all=[...idHist,...S.devices.slice().reverse().map(d=>d.name)].filter(Boolean);
-  const uniq=[...new Set(all)].filter(n=>n.toLowerCase()!==q&&(!q||n.toLowerCase().includes(q))).slice(0,10);
-  const base=idHist[0]||S.devices[S.devices.length-1]?.name,nx=!editDev?.id&&base?bumpId(q&&uniq[0]?uniq[0]:base):'';
-  box.innerHTML=(nx&&nx.toLowerCase()!==q?`<button type="button" class="next" data-fill="${esc(nx)}">＋ ${esc(nx)}</button>`:'')+uniq.map(n=>`<button type="button" data-fill="${esc(n)}">${esc(n)}</button>`).join('')+(idHist.length&&!q?`<button type="button" class="x" data-act="clearIdHist">기록 지우기</button>`:'');
+function chips(list,q,extra=''){return extra+list.map(n=>`<button type="button" data-fill="${esc(n)}">${esc(n)}</button>`).join('')}
+function candidates(k,q,fromData){const h=HIST[k];return [...new Set([...h.arr,...fromData].filter(Boolean).map(String))].filter((n,i,a)=>a.findIndex(x=>x.toLowerCase()===n.toLowerCase())===i).filter(n=>n.toLowerCase()!==q&&(!q||n.toLowerCase().includes(q))).sort((a,b)=>q?(b.toLowerCase().startsWith(q))-(a.toLowerCase().startsWith(q)):0).slice(0,HSHOW)}
+function renderHist(k){
+  const h=HIST[k],box=$('#'+h.box),inp=$('#'+h.inp);if(!box||!inp)return;const q=inp.value.trim().toLowerCase();
+  box.dataset.for=h.inp;
+  if(k==='id'){
+    const uniq=candidates('id',q,S.devices.slice().reverse().map(d=>d.name));
+    const base=h.arr[0]||S.devices[S.devices.length-1]?.name,nx=!editDev?.id&&base?bumpId(q&&uniq[0]?uniq[0]:base):'';
+    box.innerHTML=chips(uniq,q,nx&&nx.toLowerCase()!==q?`<button type="button" class="next" data-fill="${esc(nx)}">＋ ${esc(nx)}</button>`:'')+(h.arr.length&&!q?`<button type="button" class="x" data-act="clearHist" data-k="id">기록 지우기</button>`:'');
+  }else{
+    const uniq=candidates('model',q,S.devices.slice().reverse().map(d=>d.model));
+    box.innerHTML=chips(uniq,q)+(h.arr.length&&!q?`<button type="button" class="x" data-act="clearHist" data-k="model">기록 지우기</button>`:'');
+  }
 }
+const renderIdHist=()=>renderHist('id');
 function renderIps(){
   $('#iprows').innerHTML=editIps.map((ip,i)=>`<div class="iprow"><input data-ip="${i}" value="${esc(ip)}" placeholder="${i?'추가 IP (듀얼)':'예: 10.10.1.11'}" inputmode="decimal" autocomplete="off" aria-label="IP 주소 ${i+1}"${ip&&!isIP(ip)?' class="bad"':''}>${editIps.length>1?`<button class="btn danger sm" data-act="rmIp" data-i="${i}" aria-label="IP 삭제">삭제</button>`:''}</div>`).join('');
 }
@@ -398,6 +408,14 @@ function renderPorts(){
     <div class="foot"><span class="hint" id="h${i}">${hintHTML(r)}</span><label class="ck"><input type="checkbox" data-i="${i}" data-k="unk"${r.unk?' checked':''}> 확인불가</label><button class="btn danger sm" data-act="rmPort" data-i="${i}">삭제</button></div></div>`).join(''):'<p class="note">등록된 포트가 없습니다.</p>';
   const c=editRows.filter(r=>r.uip).length,u=editRows.filter(r=>r.unk).length;$('#pcount').textContent=editRows.length?`${editRows.length}개 · 연결 ${c}${u?' · 확인불가 '+u:''}`:'';
 }
+function dupUplink(i){
+  const r=editRows[i];if(!r||!r.uip||!String(r.up).trim()||!isIP(r.uip))return null;const k=ipKey(r.uip),p=String(r.up).trim().toLowerCase();
+  const o=S.links.find(l=>l.ad!==editDev.id&&ipKey(l.uip)===k&&String(l.up).trim().toLowerCase()===p);
+  if(o){const a=dev(o.ad);return `${dname(a)} (${where(a)}) 의 ${o.ap||'포트 ?'}`}
+  const j=editRows.findIndex((x,n)=>n!==i&&ipKey(x.uip)===k&&String(x.up).trim().toLowerCase()===p);
+  return j>=0?`이 장비의 ${editRows[j].ap||'다른 포트'}`:null;
+}
+const dupMsg=(r,w)=>`업링크 중복입니다.\n\n${r.uip} 장비의 ${r.up} 포트는 이미\n${w} 에 연결되어 있습니다.\n\n한 포트에는 케이블 하나만 꽂히니 IP나 포트를 확인하세요.`;
 function nextNic(){let n=1;while(editRows.some(r=>r.ap===`NIC${n}-P1`))n++;return n}
 async function saveDev(){
   const v=k=>$('#d_'+k).value.trim();
@@ -409,6 +427,7 @@ async function saveDev(){
   if(new Set(ips.map(ipKey)).size!==ips.length){await pop('같은 IP가 두 번 입력되었습니다.');return}
   for(const ip of ips){const o=devByIp(ip,editDev.id);if(o&&await pop(`${ip} 은(는) 이미 ${dname(o)} (${where(o)}) 에 등록된 IP입니다.\n그래도 저장할까요?`,['취소','저장'])===0)return}
   const badU=editRows.find(r=>r.uip&&!isIP(r.uip));if(badU){await pop('업링크 장비 '+badIpMsg(badU.uip));return}
+  for(let i=0;i<editRows.length;i++){const w=dupUplink(i);if(w&&await pop(dupMsg(editRows[i],w),['취소','그래도 저장'])===0)return}
   const self=editRows.find(r=>r.uip&&ips.some(x=>ipKey(x)===ipKey(r.uip)));if(self){await pop(`업링크 IP ${self.uip} 은(는) 이 장비 자신의 IP입니다.`);return}
   if(rackId){const r=rack(rackId);
     if(!(u>=1)){err.textContent='시작 U를 1 이상으로 입력하세요.';return}
@@ -417,7 +436,7 @@ async function saveDev(){
     if(clash){err.textContent=`U${clash.u}${clash.size>1?'–'+(clash.u+clash.size-1):''}에 ${dname(clash)}이(가) 있어 겹칩니다.`;return}}
   const isNew=!editDev.id,id=editDev.id||uid(),d=isNew?{id}:dev(id);
   Object.assign(d,{name,type:$('#d_type').value,typeEtc:$('#d_type').value==='other'?v('etc'):'',rackId,u:u||1,size,model:v('model'),ips,dest:v('dest'),note:$('#d_note').value,checked:$('#d_ok').checked});
-  if(isNew)S.devices.push(d);pushId(name);
+  if(isNew)S.devices.push(d);pushHist('id',name);pushHist('model',d.model);
   S.links=S.links.filter(l=>l.ad!==id);
   editRows.filter(r=>r.ap||r.uip||r.up||r.unk).forEach(r=>S.links.push({id:r.id||uid(),ad:id,ap:r.ap.trim(),uip:r.uip.trim(),up:r.up.trim(),unk:!!r.unk}));
   save();closeSheet();render();toast(isNew?'장비를 추가했습니다':'저장했습니다');
@@ -624,10 +643,10 @@ const acts={
   csvDev:()=>saveFile(`rackmap-장비-${stamp()}.csv`,csv([['랙','U','아이디','IP','종류','모델','이전후위치','실사확인','메모'],...devRows().map((r,i)=>[...r,S.devices.slice().sort((a,b)=>rackIdx(a.rackId)-rackIdx(b.rackId)||b.u-a.u)[i].note])]),'text/csv'),
   csvLink:()=>saveFile(`rackmap-결선-${stamp()}.csv`,csv([['아이디','위치','NIC포트','업링크IP','업링크장비','업링크포트','비고'],...linkRows()]),'text/csv'),
   unsel:()=>{sel='';renderTopo()},
-  clearIdHist:()=>{idHist=[];try{localStorage.removeItem('rackmap.idhist')}catch(e){}renderIdHist()}
+  clearHist:b=>{const h=HIST[b.dataset.k];h.arr=[];try{localStorage.removeItem(h.key)}catch(e){}renderHist(b.dataset.k)}
 };
 document.addEventListener('click',e=>{
-  const fl=e.target.closest('[data-fill]');if(fl){const i=$('#d_name');i.value=fl.dataset.fill;i.focus();i.setSelectionRange(i.value.length,i.value.length);renderIdHist();return}
+  const fl=e.target.closest('[data-fill]');if(fl){e.preventDefault();const bx=fl.closest('.idh'),i=$('#'+bx.dataset.for);i.value=fl.dataset.fill;i.focus();i.setSelectionRange(i.value.length,i.value.length);renderHist(bx.id==='mdHist'?'model':'id');return}
   const t=e.target.closest('[data-act],[data-add],[data-dev],[data-rack],[data-nav],[data-node],[data-showrack]');if(!t)return;
   if(t.dataset.act){acts[t.dataset.act]?.(t);return}
   if(t.dataset.nav){go(t.dataset.nav);return}
@@ -641,15 +660,17 @@ $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()})
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#pop').hidden)return;if(!$('#sheet').hidden)closeSheet()}});
 const SI=$('#sheetIn');
 SI.addEventListener('input',e=>{const t=e.target;
-  if(t.id==='d_name'){renderIdHist();return}
+  if(t.id==='d_name'){renderHist('id');return}
+  if(t.id==='d_model'){renderHist('model');return}
   if(t.dataset.ip!=null){editIps[+t.dataset.ip]=t.value;t.classList.remove('bad');return}
-  if(t.dataset.i!=null&&t.dataset.k&&t.type!=='checkbox'){const r=editRows[+t.dataset.i];r[t.dataset.k]=t.value;if(t.dataset.k==='uip'){t.classList.remove('bad');$('#h'+t.dataset.i).innerHTML=hintHTML(r)}}});
+  if(t.dataset.i!=null&&t.dataset.k&&t.type!=='checkbox'){const r=editRows[+t.dataset.i];r[t.dataset.k]=t.value;if(t.dataset.k==='up')t.classList.remove('bad');if(t.dataset.k==='uip'){t.classList.remove('bad');$('#h'+t.dataset.i).innerHTML=hintHTML(r)}}});
 SI.addEventListener('change',async e=>{const t=e.target;
   if(t.id==='d_type'){$('#etcWrap').hidden=t.value!=='other';if(t.value==='other')$('#d_etc').focus();return}
   if(t.id==='d_rack'){editRows.forEach((r,i)=>{const h=$('#h'+i);if(h)h.innerHTML=hintHTML(r)});return}
   if(t.dataset.k==='unk'){editRows[+t.dataset.i].unk=t.checked;renderPorts();return}
   const isIpField=t.dataset.ip!=null||t.dataset.k==='uip',v=t.value.trim();
-  if(isIpField&&v&&!isIP(v)){t.classList.add('bad');await pop(badIpMsg(v));t.focus();t.select()}});
+  if(isIpField&&v&&!isIP(v)){t.classList.add('bad');await pop(badIpMsg(v));t.focus();t.select();return}
+  if(t.dataset.k==='uip'||t.dataset.k==='up'){const i=+t.dataset.i,w=dupUplink(i),pin=document.querySelector(`[data-i="${i}"][data-k="up"]`);pin&&pin.classList.toggle('bad',!!w);if(w){await pop(dupMsg(editRows[i],w));pin&&pin.focus()}}});
 $('#tfilter').addEventListener('change',()=>{sel='';zoom=0;$('#topo').innerHTML='';renderTopo()});
 const zf=k=>{const s=$('#topo svg');if(!s)return;zoom=Math.min(3,Math.max(.2,(zoom||s.clientWidth/s.viewBox.baseVal.width)*k));renderTopo()};
 $('#zIn').addEventListener('click',()=>zf(1.25));$('#zOut').addEventListener('click',()=>zf(1/1.25));$('#zFit').addEventListener('click',()=>{zoom=0;renderTopo()});
