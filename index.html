@@ -183,7 +183,7 @@ td.mono{font-variant-numeric:tabular-nums;white-space:nowrap}
   </section>
   <section id="v-cables" hidden>
     <div class="bar">
-      <input id="cq" class="grow" type="search" placeholder="아이디·랙번호·IP·포트 검색" aria-label="결선 검색">
+      <input id="cq" class="grow" type="search" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="아이디·랙번호·IP·포트 검색" aria-label="결선 검색">
       <select id="ckind" aria-label="연결 필터" style="width:auto">
         <option value="">전체 연결</option><option value="cross">다른 랙 연결</option><option value="ext">미등록 IP</option><option value="unk">확인불가</option>
       </select>
@@ -291,7 +291,7 @@ function renderRacks(){
   $('#v-racks').innerHTML=`
   ${S.meta.sample?`<div class="banner">지금 보이는 것은 예시 데이터입니다. <button class="btn sm" data-act="clearSample">예시 지우고 시작</button></div>`:''}
   <div class="bar">
-    <input class="grow" type="search" id="rq" placeholder="아이디 · 랙번호 · IP로 찾기" value="${esc(query)}" aria-label="아이디, 랙번호, IP 검색" autocapitalize="characters">
+    <input class="grow" type="search" id="rq" placeholder="아이디 · 랙번호 · IP로 찾기" value="${esc(query)}" aria-label="아이디, 랙번호, IP 검색" autocapitalize="none" autocorrect="off" spellcheck="false">
     <button class="btn" data-act="newDev">+ 장비</button>
     <button class="btn ghost" data-act="newRack">+ 랙</button>
     <button class="btn ghost" data-act="pdf">PDF</button>
@@ -321,7 +321,7 @@ function closeSheet(){$('#sheet').hidden=true;document.body.style.overflow='';ed
 function openRack(id){
   const r=id?rack(id):{id:'',name:'',loc:'',h:42,note:''};
   openSheet(`<h2>${id?'랙 편집':'랙 추가'}</h2>
-  <div class="grid2"><label class="f"><span>랙 번호 *</span><input id="r_name" value="${esc(r.name)}" placeholder="예: A01" autocapitalize="characters"></label>
+  <div class="grid2"><label class="f"><span>랙 번호 *</span><input id="r_name" value="${esc(r.name)}" placeholder="예: A01" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
   <label class="f"><span>높이 (U)</span><input id="r_h" type="number" inputmode="numeric" min="1" max="60" value="${esc(r.h)}"></label></div>
   <label class="f" style="margin-top:10px"><span>위치 (층·전산실·열)</span><input id="r_loc" value="${esc(r.loc)}" placeholder="예: 3층 전산실 A열"></label>
   <label class="f" style="margin-top:10px"><span>메모</span><textarea id="r_note">${esc(r.note)}</textarea></label>
@@ -349,7 +349,7 @@ function openDev(id,rackId,u,copyFrom){
   editRows=(id||src)?S.links.filter(l=>l.ad===(id||src.id)).map(l=>({id:id?l.id:uid(),ap:l.ap,uip:l.uip,up:src?'':l.up,unk:!!l.unk})):[];
   const downs=id?S.links.filter(l=>l.uip&&(d.ips||[]).some(x=>ipKey(x)===ipKey(l.uip))&&l.ad!==id):[];
   openSheet(`<h2>${id?esc(dname(d))+' 수정':src?'장비 복제':'장비 추가'}</h2>
-  <label class="f"><span>아이디 *</span><input id="d_name" value="${esc(d.name)}" placeholder="예: WEB-01" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+  <label class="f"><span>아이디 *</span><input id="d_name" value="${esc(d.name)}" placeholder="예: WEB-01" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" spellcheck="false"></label>
   <div class="idh" id="idHist"></div>
   <div class="grid2" style="margin-top:10px">
     <label class="f"><span>종류</span><select id="d_type">${Object.entries(TYPES).map(([k,[l]])=>`<option value="${k}"${k===d.type?' selected':''}>${l}</option>`).join('')}</select></label>
@@ -357,7 +357,7 @@ function openDev(id,rackId,u,copyFrom){
     <label class="f"><span>랙 번호</span><select id="d_rack"><option value="">미배치</option>${S.racks.map(r=>`<option value="${r.id}"${r.id===d.rackId?' selected':''}>${esc(r.name)}</option>`).join('')}</select></label>
     <label class="f"><span>위치 (U)</span><input id="d_u" type="text" inputmode="decimal" value="${esc(d.u)}" placeholder="예: 12 또는 12.5"></label>
     <label class="f"><span>크기 (U)</span><input id="d_size" type="text" inputmode="decimal" value="${esc(d.size)}" placeholder="예: 1, 2, 0.5"></label>
-    <label class="f" style="grid-column:1/-1"><span>모델</span><input id="d_model" value="${esc(d.model)}" autocomplete="off" spellcheck="false" placeholder="예: Dell R650"><div class="idh" id="mdHist"></div></label>
+    <label class="f" style="grid-column:1/-1"><span>모델</span><input id="d_model" value="${esc(d.model)}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="예: Dell R650"><div class="idh" id="mdHist"></div></label>
     <label class="f"><span>이전 후 위치</span><input id="d_dest" value="${esc(d.dest)}" placeholder="예: B동 C03 U20"></label>
   </div>
   <datalist id="ipList">${S.devices.filter(x=>x.id!==d.id&&x.type!=='server').flatMap(x=>(x.ips||[]).map(ip=>`<option value="${esc(ip)}">${esc(dname(x))}</option>`)).join('')}</datalist>
@@ -391,7 +391,7 @@ function renderHist(k){
 }
 const renderIdHist=()=>renderHist('id');
 function renderIps(){
-  $('#iprows').innerHTML=editIps.map((ip,i)=>`<div class="iprow"><input data-ip="${i}" value="${esc(ip)}" placeholder="${i?'추가 IP (듀얼)':'예: 10.10.1.11'}" inputmode="decimal" autocomplete="off" aria-label="IP 주소 ${i+1}"${ip&&!isIP(ip)?' class="bad"':''}>${editIps.length>1?`<button class="btn danger sm" data-act="rmIp" data-i="${i}" aria-label="IP 삭제">삭제</button>`:''}</div>`).join('');
+  $('#iprows').innerHTML=editIps.map((ip,i)=>`<div class="iprow"><input data-ip="${i}" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(ip)}" placeholder="${i?'추가 IP (듀얼)':'예: 10.10.1.11'}" inputmode="decimal" autocomplete="off" aria-label="IP 주소 ${i+1}"${ip&&!isIP(ip)?' class="bad"':''}>${editIps.length>1?`<button class="btn danger sm" data-act="rmIp" data-i="${i}" aria-label="IP 삭제">삭제</button>`:''}</div>`).join('');
 }
 function hintHTML(r){
   if(r.unk&&!r.uip)return '업링크 <b>확인불가</b>로 표시됩니다';
@@ -405,9 +405,9 @@ function hintHTML(r){
 function renderPorts(){
   const box=$('#prows');if(!box)return;
   box.innerHTML=editRows.length?editRows.map((r,i)=>`<div class="prow${r.unk?' unk':''}">
-    <label>서버 NIC 포트<input data-i="${i}" data-k="ap" value="${esc(r.ap)}" placeholder="${r.unk?'확인불가':'NIC1-P1'}"></label>
-    <label>업링크 장비 IP<input data-i="${i}" data-k="uip" value="${esc(r.uip)}" placeholder="${r.unk?'확인불가':'10.0.0.2'}" inputmode="decimal" list="ipList" autocomplete="off"${r.uip&&!isIP(r.uip)?' class="bad"':''}></label>
-    <label>업링크 포트<input data-i="${i}" data-k="up" value="${esc(r.up)}" placeholder="${r.unk?'확인불가':'Eth1/1'}"></label>
+    <label>서버 NIC 포트<input data-i="${i}" data-k="ap" value="${esc(r.ap)}" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${r.unk?'확인불가':'NIC1-P1'}"></label>
+    <label>업링크 장비 IP<input data-i="${i}" data-k="uip" value="${esc(r.uip)}" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${r.unk?'확인불가':'10.0.0.2'}" inputmode="decimal" list="ipList" autocomplete="off"${r.uip&&!isIP(r.uip)?' class="bad"':''}></label>
+    <label>업링크 포트<input data-i="${i}" data-k="up" value="${esc(r.up)}" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${r.unk?'확인불가':'Eth1/1'}"></label>
     <div class="foot"><span class="hint" id="h${i}">${hintHTML(r)}</span><label class="ck"><input type="checkbox" data-i="${i}" data-k="unk"${r.unk?' checked':''}> 확인불가</label><button class="btn danger sm" data-act="rmPort" data-i="${i}">삭제</button></div></div>`).join(''):'<p class="note">등록된 포트가 없습니다.</p>';
   const c=editRows.filter(r=>r.uip).length,u=editRows.filter(r=>r.unk).length;$('#pcount').textContent=editRows.length?`${editRows.length}개 · 연결 ${c}${u?' · 확인불가 '+u:''}`:'';
 }
