@@ -247,6 +247,8 @@ const HIST={id:{key:'rackmap.idhist',inp:'d_name',box:'idHist',arr:[]},model:{ke
 for(const h of Object.values(HIST)){try{h.arr=JSON.parse(localStorage.getItem(h.key)||'[]')}catch(e){}}
 const pushHist=(k,v)=>{v=String(v||'').trim();if(!v)return;const h=HIST[k];h.arr=[v,...h.arr.filter(x=>x.toLowerCase()!==v.toLowerCase())].slice(0,HMAX);try{localStorage.setItem(h.key,JSON.stringify(h.arr))}catch(e){}};
 const idHist=HIST.id.arr;
+let portText=false;try{portText=localStorage.getItem('rackmap.porttext')==='1'}catch(e){}
+const pim=()=>portText?'text':'decimal';
 let rview='one', curId='', topoF=null, S=null, IX=null, curRack='', cLimit=300, memOnly=false, view='racks', query='', zoom=0, showPorts=false, sel='', editRows=[], editIps=[], editDev=null, dl=null;
 
 /* ---------- IP ---------- */
@@ -479,7 +481,7 @@ function openDev(id,rackId,u,copyFrom){
   <datalist id="rackList">${(S.racks.length>800?(curRack?siblings(rack(curRack)):[]):S.racks).map(r=>`<option value="${esc(r.name)}">`).join('')}</datalist>
   <datalist id="ipList">${S.devices.filter(x=>x.id!==d.id&&x.type!=='server'&&x.type!=='storage').flatMap(x=>(x.ips||[]).map(ip=>`<option value="${esc(ip)}">${esc(dname(x))}</option>`)).join('')}</datalist>
   <div class="sec"><h3>IP 주소</h3><div id="iprows"></div><button class="btn ghost sm" data-act="addIp">+ IP 추가</button></div>
-  <div class="sec"><h3>NIC · 업링크 <span class="note" id="pcount"></span></h3>
+  <div class="sec"><h3>NIC · 업링크 <span class="note" id="pcount"></span><label class="ck" style="margin-left:auto;font-size:13px;font-weight:400;color:var(--mut);display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="ptxt" style="width:18px;height:18px;min-height:0;margin:0"${portText?' checked':''}> 포트에 문자 입력</label></h3>
     <div id="prows"></div>
     <div class="bar"><button class="btn ghost sm" data-act="addPort">+ 포트 1개</button><button class="btn ghost sm" data-act="addNic">+ NIC 2포트</button></div>
   </div>
@@ -521,9 +523,9 @@ function hintHTML(r){
 function renderPorts(){
   const box=$('#prows');if(!box)return;
   box.innerHTML=editRows.length?editRows.map((r,i)=>`<div class="prow${r.unk?' unk':''}">
-    <label>서버 NIC 포트<input data-i="${i}" data-k="ap" value="${esc(r.ap)}" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${r.unk?'확인불가':'NIC1-P1'}"></label>
+    <label>서버 NIC 포트<input data-i="${i}" data-k="ap" value="${esc(r.ap)}" inputmode="${pim()}" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="${r.unk?'확인불가':portText?'NIC1-P1':'예: 1'}"></label>
     <label>업링크 장비 IP<input data-i="${i}" data-k="uip" value="${esc(r.uip)}" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${r.unk?'확인불가':'10.0.0.2'}" inputmode="decimal" list="ipList" autocomplete="off"${r.uip&&!isIP(r.uip)?' class="bad"':''}></label>
-    <label>업링크 포트<input data-i="${i}" data-k="up" value="${esc(r.up)}" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${r.unk?'확인불가':'Eth1/1'}"></label>
+    <label>업링크 포트<input data-i="${i}" data-k="up" value="${esc(r.up)}" inputmode="${pim()}" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="${r.unk?'확인불가':portText?'Eth1/1':'예: 24'}"></label>
     <div class="foot"><span class="hint" id="h${i}">${hintHTML(r)}</span><label class="ck"><input type="checkbox" data-i="${i}" data-k="unk"${r.unk?' checked':''}> 확인불가</label><button class="btn danger sm" data-act="rmPort" data-i="${i}">삭제</button></div></div>`).join(''):'<p class="note">등록된 포트가 없습니다.</p>';
   const c=editRows.filter(r=>r.uip).length,u=editRows.filter(r=>r.unk).length;$('#pcount').textContent=editRows.length?`${editRows.length}개 · 연결 ${c}${u?' · 확인불가 '+u:''}`:'';
 }
@@ -536,6 +538,7 @@ function dupUplink(i){
 }
 const dupMsg=(r,w)=>`업링크 중복입니다.\n\n${r.uip} 장비의 ${r.up} 포트는 이미\n${w} 에 연결되어 있습니다.\n\n한 포트에는 케이블 하나만 꽂히니 IP나 포트를 확인하세요.`;
 function nextNic(){let n=1;while(editRows.some(r=>r.ap===`NIC${n}-P1`))n++;return n}
+function nextNum(){const ns=editRows.map(r=>parseFloat(r.ap)).filter(x=>!isNaN(x));return ns.length?Math.floor(Math.max(...ns))+1:1}
 async function saveDev(){
   const v=k=>$('#d_'+k).value.trim();
   const name=v('name'),rackName=v('rack'),u=Math.round(parseFloat(v('u').replace(',','.'))*100)/100,size=v('size')===''?1:Math.round(parseFloat(v('size').replace(',','.'))*100)/100,err=$('#err');err.textContent='';
@@ -830,7 +833,7 @@ const acts={
   addIp:()=>{editIps.push('');renderIps();$(`[data-ip="${editIps.length-1}"]`).focus()},
   rmIp:b=>{editIps.splice(+b.dataset.i,1);renderIps()},
   addPort:()=>{editRows.push({id:uid(),ap:'',uip:'',up:'',unk:false});renderPorts()},
-  addNic:()=>{const n=nextNic(),last=editRows.filter(r=>r.uip).slice(-1)[0];editRows.push({id:uid(),ap:`NIC${n}-P1`,uip:'',up:'',unk:false},{id:uid(),ap:`NIC${n}-P2`,uip:'',up:'',unk:false});renderPorts()},
+  addNic:()=>{if(portText){const n=nextNic();editRows.push({id:uid(),ap:`NIC${n}-P1`,uip:'',up:'',unk:false},{id:uid(),ap:`NIC${n}-P2`,uip:'',up:'',unk:false})}else{const n=nextNum();editRows.push({id:uid(),ap:String(n),uip:'',up:'',unk:false},{id:uid(),ap:String(n+1),uip:'',up:'',unk:false})}renderPorts()},
   rmPort:b=>{editRows.splice(+b.dataset.i,1);renderPorts()},
   clearSample:b=>twoTap(b,()=>{S=empty();save();render()},'한 번 더 누르면 지웁니다'),
   loadSample:b=>twoTap(b,()=>{S=sample();save();go('racks')},'현재 데이터가 대체됩니다 — 다시 누르기'),
@@ -865,6 +868,7 @@ SI.addEventListener('input',e=>{const t=e.target;
   if(t.dataset.i!=null&&t.dataset.k&&t.type!=='checkbox'){const r=editRows[+t.dataset.i];r[t.dataset.k]=t.value;if(t.dataset.k==='up')t.classList.remove('bad');if(t.dataset.k==='uip'){t.classList.remove('bad');$('#h'+t.dataset.i).innerHTML=hintHTML(r)}}});
 SI.addEventListener('change',async e=>{const t=e.target;
   if(t.id==='d_type'){$('#etcWrap').hidden=t.value!=='other';if(t.value==='other')$('#d_etc').focus();return}
+  if(t.id==='ptxt'){portText=t.checked;try{localStorage.setItem('rackmap.porttext',portText?'1':'0')}catch(e){}renderPorts();return}
   if(t.id==='d_rack'){editRows.forEach((r,i)=>{const h=$('#h'+i);if(h)h.innerHTML=hintHTML(r)});return}
   if(t.dataset.k==='unk'){editRows[+t.dataset.i].unk=t.checked;renderPorts();return}
   const isIpField=t.dataset.ip!=null||t.dataset.k==='uip',v=t.value.trim();
