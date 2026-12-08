@@ -1,6 +1,6 @@
 // 랙맵 오프라인 캐시: 인터넷이 되면 항상 최신 파일, 안 되면 저장된 파일 사용
-const C='rackmap-v3';
-const F=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./jspdf.umd.min.js'];
+const C='rackmap-v4';
+const F=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png','./jspdf.umd.min.js','./jsqr.min.js','./qrcode.min.js'];
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(C).then(c=>Promise.all(F.map(u=>fetch(u,{cache:'reload'}).then(r=>r.ok&&c.put(u,r)).catch(()=>{})))));
   self.skipWaiting();

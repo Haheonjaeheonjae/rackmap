@@ -1,6 +1,6 @@
 랙맵 - 오프라인 설치용 파일
 
-1) 이 폴더의 파일 6개(index.html, manifest.json, sw.js, jspdf.umd.min.js, icon-192.png, icon-512.png)를
+1) 이 폴더의 파일 8개(index.html, manifest.json, sw.js, jspdf.umd.min.js, jsqr.min.js, qrcode.min.js, icon-192.png, icon-512.png)를
    HTTPS 정적 호스팅에 그대로 올립니다. (예: GitHub Pages, 사내 웹서버, Netlify 등)
 2) 폰/태블릿에서 그 주소를 한 번 엽니다.
    - 아이폰/아이패드: Safari > 공유 버튼 > "홈 화면에 추가"

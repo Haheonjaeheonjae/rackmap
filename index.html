@@ -119,6 +119,22 @@ label.f>span{display:block;margin-bottom:4px}
 .opt input[type=radio],.opt input[type=checkbox]{width:20px;height:20px;min-height:0;margin:0;flex:none}
 .opt select,.opt input:not([type]){flex:1 1 100%}
 .loose{margin-top:10px}
+.qrbox{background:#fff;border-radius:14px;padding:10px;width:min(360px,100%);margin:0 auto;aspect-ratio:1}
+.qrbox svg{width:100%;height:100%;display:block}
+.cam{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:4/3;width:100%}
+.cam video{width:100%;height:100%;object-fit:cover;display:block}
+.cam .aim{position:absolute;inset:12%;border:3px solid #8fd3ffcc;border-radius:12px;pointer-events:none}
+.qprog{display:flex;align-items:center;gap:10px;margin:10px 0}
+.qprog .meter{flex:1}
+.qcells{display:flex;flex-wrap:wrap;gap:3px;margin-bottom:6px}
+.qcells i{width:10px;height:10px;border-radius:2px;background:var(--rk);border:1px solid var(--ln)}
+.qcells i.ok{background:var(--grn);border-color:var(--grn)}
+.card.share{border-color:var(--sky)}
+.mconf{border:1px solid var(--ln);border-radius:12px;padding:8px 12px;margin-bottom:8px;background:#0c2a4a}
+.dtab{font-size:12.5px;margin:4px 0 2px}.dtab th{position:static;background:none;color:var(--mut);padding:3px 6px}.dtab td{padding:3px 6px;word-break:break-all}
+.mhead{font-size:13px;color:var(--amb);font-weight:600;margin-bottom:2px}
+.mconf .opt{align-items:flex-start}
+.mconf .opt>span{flex:1 1 0;font-size:14px;line-height:1.45}
 .loose h3{font-size:16px;margin:0 0 8px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{border:1px solid var(--ln);background:var(--p);border-radius:999px;padding:6px 12px;min-height:36px;cursor:pointer;font-size:14px}
@@ -251,6 +267,10 @@ const idHist=HIST.id.arr;
 let portText=false;try{portText=localStorage.getItem('rackmap.porttext')==='1'}catch(e){}
 const pim=()=>portText?'text':'decimal';
 let tmodeUser=null;
+let worker='';try{worker=localStorage.getItem('rackmap.worker')||''}catch(e){}
+const touch=o=>{o.mt=Date.now();o.mb=worker||'이름 없음';return o};
+const tomb=(t,id)=>{S.deleted=S.deleted||[];S.deleted.push({t,id,at:Date.now(),by:worker||'이름 없음'});if(S.deleted.length>5000)S.deleted=S.deleted.slice(-5000)};
+const fmtT=t=>t?new Date(t).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
 let rview='one', curId='', topoF=null, S=null, IX=null, curRack='', cLimit=300, memOnly=false, view='racks', query='', zoom=0, showPorts=false, sel='', editRows=[], editIps=[], editDev=null, dl=null;
 
 /* ---------- IP ---------- */
@@ -262,7 +282,7 @@ const devByIp=(ip,except)=>{const k=ipKey(ip);return k?(ix().IP.get(k)||[]).find
 /* ---------- 저장 · 데이터 형식 ---------- */
 function migrate(o){
   if(!o||!Array.isArray(o.racks)||!Array.isArray(o.devices)||!Array.isArray(o.links))throw new Error('랙맵 파일 형식이 아닙니다');
-  o.meta=o.meta||{};
+  o.meta=o.meta||{};o.deleted=Array.isArray(o.deleted)?o.deleted:[];
   o.devices.forEach(d=>{if(!Array.isArray(d.ips))d.ips=[d.ip].filter(Boolean);delete d.ip;delete d.bmc;delete d.serial;d.typeEtc=d.typeEtc||'';d.size=+d.size||1;d.u=+d.u||1});
   if(o.v!==2){const byId=Object.fromEntries(o.devices.map(d=>[d.id,d]));o.links=o.links.map(l=>({id:l.id||uid(),ad:l.ad,ap:l.ap||'',uip:l.uip??(l.bd?(byId[l.bd]?.ips[0]||''):(isIP(l.bx)?l.bx:'')),up:l.up??(l.bp||''),unk:!!l.unk}))}
   o.v=2;return o;
@@ -356,7 +376,7 @@ function strip(r){const H=+r.h||42,st=[];devsIn(r.id).slice().sort((a,b)=>a.u-b.
 function tileHTML(r){const ds=devsIn(r.id),H=+r.h||42,used=ds.reduce((a,d)=>a+d.size,0),ok=ds.filter(d=>d.checked).length;
   return `<button class="tile" data-open="${r.id}"><span class="strip" style="background-image:${strip(r)}"></span><span class="tb"><b>${esc(r.name)}</b><span>${ds.length}대 · ${nf(used)}/${H}U</span><span class="mini" title="실사 확인"><i style="width:${ds.length?ok/ds.length*100:0}%"></i></span></span></button>`}
 function grpStats(rs){let n=0,ok=0;rs.forEach(r=>devsIn(r.id).forEach(d=>{n++;if(d.checked)ok++}));return {n,ok}}
-function topBar(){return `${S.meta.sample?`<div class="banner">지금 보이는 것은 예시 데이터입니다. <button class="btn sm" data-act="clearSample">예시 지우고 시작</button></div>`:''}
+function topBar(){return `${!worker&&!S.meta.sample?`<div class="banner">여러 명이 나눠 작업할 땐 작업자 이름을 정해 두세요. <button class="btn sm" data-nav="data">이름 정하기</button></div>`:''}${S.meta.sample?`<div class="banner">지금 보이는 것은 예시 데이터입니다. <button class="btn sm" data-act="clearSample">예시 지우고 시작</button></div>`:''}
   <div class="bar">
     <input class="grow" type="search" id="rq" placeholder="아이디 · 랙번호 · IP로 찾기" value="${esc(query)}" aria-label="아이디, 랙번호, IP 검색" autocapitalize="none" autocorrect="off" spellcheck="false">
     <button class="btn" data-act="newDev">+ 장비</button>
@@ -436,7 +456,7 @@ function applySearch(){
 
 /* ---------- 시트: 랙 ---------- */
 function openSheet(html){$('#sheetIn').innerHTML=html;$('#sheet').hidden=false;document.body.style.overflow='hidden';$('#sheetIn').scrollTop=0}
-function closeSheet(){$('#sheet').hidden=true;document.body.style.overflow='';editDev=null}
+function closeSheet(){stopQrSend();if(QR&&!QR.done)stopQrRecv();$('#sheet').hidden=true;document.body.style.overflow='';editDev=null}
 function openRack(id){
   const r=id?rack(id):{id:'',name:'',loc:'',h:42,note:''};
   if(!id&&curRack)r.loc=rack(curRack)?.loc||'';
@@ -455,7 +475,7 @@ function saveRack(id){
   if(!name){$('#err').textContent='랙 번호를 입력하세요.';return}
   {const ex=rackByName(name);if(ex&&ex.id!==id){$('#err').textContent='같은 번호의 랙이 이미 있습니다.';return}}
   if(id){const over=devsIn(id).filter(d=>d.u+d.size-1>h+1e-9);if(over.length){$('#err').textContent=`${h}U보다 위에 장비가 있습니다: ${over.map(dname).join(', ')}`;return}}
-  const r=id?rack(id):{id:uid()};Object.assign(r,{name,h,loc:$('#r_loc').value.trim(),note:$('#r_note').value});
+  const r=id?rack(id):{id:uid()};Object.assign(r,{name,h,loc:$('#r_loc').value.trim(),note:$('#r_note').value});touch(r);
   if(!id)S.racks.push(r);pushHist('rack',name);
   S.racks.sort((a,b)=>natural(a.name,b.name));
   save();closeSheet();if(!id)openRackView(r.id);else render();
@@ -469,7 +489,7 @@ function openDev(id,rackId,u,copyFrom){
   editDev=d;editIps=(d.ips||[]).slice();if(!editIps.length)editIps=[''];
   editRows=(id||src)?S.links.filter(l=>l.ad===(id||src.id)).map(l=>({id:id?l.id:uid(),ap:l.ap,uip:l.uip,up:src?'':l.up,unk:!!l.unk})):[];
   const downs=id?S.links.filter(l=>l.uip&&(d.ips||[]).some(x=>ipKey(x)===ipKey(l.uip))&&l.ad!==id):[];
-  openSheet(`<h2>${id?esc(dname(d))+' 수정':src?'장비 복제':'장비 추가'}</h2>
+  openSheet(`<h2>${id?esc(dname(d))+' 수정':src?'장비 복제':'장비 추가'}</h2>${id&&d.mt?`<p class="note" style="margin:-8px 0 10px">마지막 수정: ${esc(d.mb||'')} · ${fmtT(d.mt)}</p>`:''}
   <label class="f"><span>아이디 *</span><input id="d_name" value="${esc(d.name)}" placeholder="예: WEB-01" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" spellcheck="false"></label>
   <div class="idh" id="idHist"></div>
   <div class="grid2" style="margin-top:10px">
@@ -575,10 +595,10 @@ async function saveDev(){
     if(u+size-1>(+r.h||42)+1e-9&&rackId){err.textContent=`${r.name} 랙은 ${r.h}U까지입니다. (위치 ${nf(u)} + 크기 ${nf(size)}U → U${nf(u+size-1)}까지 차지)`;return}
     const clash=newRack?null:devsIn(rackId).find(d=>d.id!==editDev.id&&overlap(u,size,d.u,d.size));
     if(clash){err.textContent=`${uTxt(clash)}에 ${dname(clash)}이(가) 있어 겹칩니다.`;return}}
-  if(newRack){S.racks.push(newRack);S.racks.sort((a,b)=>natural(a.name,b.name))}
+  if(newRack){touch(newRack);S.racks.push(newRack);S.racks.sort((a,b)=>natural(a.name,b.name))}
   if(rackId){S.meta.lastRack=rackId;if(rview==='one')curRack=rackId}
   const isNew=!editDev.id,id=editDev.id||uid(),d=isNew?{id}:dev(id);
-  Object.assign(d,{name,type:$('#d_type').value,typeEtc:$('#d_type').value==='other'?v('etc'):'',rackId,u:u||1,size,model:v('model'),ips,dest:v('dest'),note:$('#d_note').value,checked:$('#d_ok').checked});
+  Object.assign(d,{name,type:$('#d_type').value,typeEtc:$('#d_type').value==='other'?v('etc'):'',rackId,u:u||1,size,model:v('model'),ips,dest:v('dest'),note:$('#d_note').value,checked:$('#d_ok').checked});touch(d);
   if(isNew)S.devices.push(d);pushHist('id',name);pushHist('model',d.model);if(rackName)pushHist('rack',r?r.name:rackName);pushHist('dest',d.dest);ips.forEach(ip=>pushHist('ipp',ipPre(ip)));
   S.links=S.links.filter(l=>l.ad!==id);
   editRows.filter(r=>r.ap||r.uip||r.up||r.unk).forEach(r=>S.links.push({id:r.id||uid(),ad:id,ap:r.ap.trim(),uip:r.uip.trim(),up:r.up.trim(),unk:!!r.unk}));
@@ -819,6 +839,12 @@ function renderData(){
   <div class="stats"><div><b>${S.racks.length}</b><span>랙</span></div><div><b>${S.devices.length}</b><span>장비</span></div><div><b>${S.links.filter(l=>l.uip).length}</b><span>업링크 연결</span></div><div><b>${S.links.filter(l=>l.unk).length}</b><span>확인불가 포트</span></div></div>
   <label class="f" style="margin-bottom:14px"><span>프로젝트 이름 (PDF 머리글에 표시)</span><input id="pname" value="${esc(S.meta.project)}" placeholder="예: 본사 전산실 → IDC 이전"></label>
   <div class="cards">
+    <div class="card"><h3>작업자 이름</h3><p>장비를 고칠 때 "누가 · 언제" 고쳤는지 함께 기록됩니다. 합치기에서 충돌을 판단할 때 쓰입니다.</p>
+      <div class="bar"><input id="wname" class="grow" value="${esc(worker)}" placeholder="예: 김철수" autocomplete="off"><button class="btn" data-act="saveWorker">저장</button></div></div>
+    <div class="card share"><h3>다른 폰과 데이터 주고받기</h3><p><b>QR</b>은 아이폰 ↔ 안드로이드 모두 되고, 인터넷이 없어도 됩니다. 같은 기종끼리는 <b>AirDrop / Quick Share</b>가 더 빠릅니다. 받는 폰에서는 <b>합치기</b>를 고르면 두 데이터가 하나로 모입니다.</p>
+      <div class="bar"><button class="btn" data-act="qrSend">QR로 보내기</button><button class="btn" data-act="qrRecv">QR로 받기</button></div>
+      <div class="bar" style="margin-top:8px"><button class="btn ghost" data-act="shareJson">AirDrop · Quick Share로 보내기</button><button class="btn ghost" data-act="importJson">받은 파일 불러오기</button></div>
+      <p class="note" style="margin:10px 0 0">공유 화면에서 카톡 · 메일을 고르면 외부 서버를 거칩니다. AirDrop · Quick Share만 쓰세요.</p></div>
     <div class="card"><h3>PDF 내려받기</h3><p>범위(랙·위치·전체)를 골라 랙 실장도, 구성도, 장비 목록, 결선표를 A4 가로 PDF로 만듭니다.</p><div class="bar"><button class="btn" data-act="pdf">PDF 만들기</button></div></div>
     <div class="card"><h3>개인정보 · 저장 위치</h3><p>입력한 랙·장비·IP 정보는 <b>이 폰 안에만</b> 저장되며, 앱은 외부 서버와 통신하지 않도록 차단되어 있습니다. 데이터가 폰 밖으로 나가는 경우는 직접 JSON·PDF·CSV 파일을 저장하거나 공유할 때뿐입니다.</p></div>
     <div class="card"><h3>백업 · 다른 기기로 옮기기</h3><p>데이터는 이 기기 안에만 저장됩니다(${(sz/1024).toFixed(1)} KB). 작업 후 JSON으로 백업하고, 다른 기기에서는 같은 앱에서 불러오세요.</p>
@@ -842,17 +868,155 @@ async function saveFile(name,data,mime){
   try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);toast('저장했습니다: '+name)}catch(e){toast('파일 저장 실패')}
 }
 const csv=rows=>'﻿'+rows.map(r=>r.map(v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
+/* ---------- 합치기 ---------- */
+const cKey=(d,L)=>JSON.stringify([d.name,d.type,d.typeEtc,d.rackId,+d.u,+d.size,d.model,d.ips,d.dest,d.note,!!d.checked,L.map(l=>[l.ap,l.uip,l.up,!!l.unk].join('|')).sort()]);
+function planMerge(inc){
+  inc=migrate(JSON.parse(JSON.stringify(inc)));
+  const P={addR:[],updR:[],addD:[],updD:[],delD:[],delR:[],conf:[],rmap:{},inc};
+  const T=new Map();[...(S.deleted||[]),...inc.deleted].forEach(t=>{const k=t.t+':'+t.id;if(!T.has(k)||T.get(k).at<t.at)T.set(k,t)});
+  inc.racks.forEach(r=>{const l=rack(r.id)||rackByName(r.name);
+    if(l){P.rmap[r.id]=l.id;if((r.mt||0)>(l.mt||0)&&(r.loc!==l.loc||+r.h!==+l.h||r.note!==l.note))P.updR.push({l,r})}
+    else{const t=T.get('r:'+r.id);if(t&&t.at>=(r.mt||0))return;const dupName=P.addR.find(x=>x.name.toLowerCase()===String(r.name).toLowerCase());if(dupName){P.rmap[r.id]=dupName.id;return}P.addR.push(r);P.rmap[r.id]=r.id}});
+  inc.deleted.filter(t=>t.t==='r').forEach(t=>{const l=rack(t.id);if(l&&t.at>(l.mt||0))P.delR.push(l)});
+  const IL=id=>inc.links.filter(l=>l.ad===id),ML=id=>S.links.filter(l=>l.ad===id);
+  inc.devices.forEach(d0=>{const d={...d0,rackId:d0.rackId?(P.rmap[d0.rackId]||''):''},L=IL(d0.id),loc=dev(d.id);
+    if(loc){if(cKey(loc,ML(loc.id))===cKey(d,L))return;const newer=(d.mt||0)>(loc.mt||0);
+      if(loc.mt&&d.mt&&(loc.mb||'')!==(d.mb||''))P.conf.push({kind:'edit',mine:loc,theirs:d,links:L,pick:newer?'t':'m'});
+      else if(newer)P.updD.push({d,links:L});return}
+    const t=T.get('d:'+d.id);if(t&&t.at>=(d.mt||0))return;
+    const ov=d.rackId&&rack(d.rackId)?devsIn(d.rackId).find(x=>overlap(+d.u,+d.size,x.u,x.size)):null;
+    if(ov){const same=String(ov.name).toLowerCase()===String(d.name).toLowerCase()&&+ov.u===+d.u;P.conf.push({kind:'dup',mine:ov,theirs:d,links:L,pick:same?'m':'b'})}
+    else P.addD.push({d,links:L})});
+  inc.deleted.filter(t=>t.t==='d').forEach(t=>{const l=dev(t.id);if(l&&t.at>(l.mt||0))P.delD.push(l)});
+  P.tombs=[...T.values()].slice(-5000);
+  P.conf.forEach(c=>{if(c.kind==='edit'&&complementary(P,c))c.pick='f'});
+  return P;
+}
+function applyMerge(P){
+  P.addR.forEach(r=>S.racks.push(r));
+  P.updR.forEach(({l,r})=>Object.assign(l,{loc:r.loc,h:r.h,note:r.note,mt:r.mt,mb:r.mb}));
+  const put=(d,L)=>{S.devices=S.devices.filter(x=>x.id!==d.id);S.links=S.links.filter(l=>l.ad!==d.id);S.devices.push(d);L.forEach(l=>S.links.push({...l,ad:d.id}))};
+  const drop=id=>{S.devices=S.devices.filter(x=>x.id!==id);S.links=S.links.filter(l=>l.ad!==id)};
+  P.addD.forEach(x=>put(x.d,x.links));P.updD.forEach(x=>put(x.d,x.links));
+  let tb=[];
+  P.conf.forEach(c=>{if(c.pick==='f'){const r=fuse(c.mine,S.links.filter(l=>l.ad===c.mine.id),c.theirs,c.links);put(r.d,r.L.map(l=>({...l})))}
+    else if(c.pick==='t'){if(c.kind==='dup'){drop(c.mine.id);tb.push({t:'d',id:c.mine.id,at:Date.now(),by:worker||'이름 없음'})}put(c.theirs,c.links)}
+    else if(c.pick==='b'){const rn=rackNameOf(P,c.theirs.rackId);put({...c.theirs,rackId:'',note:`[합치기 겹침: 원래 ${rn} U${nf(c.theirs.u)}] `+(c.theirs.note||'')},c.links)}});
+  P.delD.forEach(l=>drop(l.id));
+  P.delR.forEach(l=>{S.devices.forEach(d=>{if(d.rackId===l.id)d.rackId=''});S.racks=S.racks.filter(r=>r.id!==l.id)});
+  S.deleted=[...P.tombs,...tb].slice(-5000);
+  S.racks.sort((a,b)=>natural(a.name,b.name));S.meta.sample=false;
+  IX=null;save();render();
+  toast(`합쳤습니다: 랙 +${P.addR.length} · 장비 +${P.addD.length} · 수정 ${P.updD.length} · 충돌 ${P.conf.length}`);
+}
+const rackNameOf=(P,rid)=>rack(rid)?.name||P.addR.find(r=>r.id===rid)?.name||'미배치';
+function devLine(P,d,L){const rn=rackNameOf(P,d.rackId);return `<b>${esc(dname(d))}</b> · ${esc(rn)} U${esc(nf(d.u))}${d.size!==1?` (${esc(nf(d.size))}U)`:''} · ${esc((d.ips||[]).join(', ')||'IP 없음')}<br><span class="note">포트 ${L.length}개 · ${d.mt?esc(d.mb||'')+' · '+fmtT(d.mt):'수정 기록 없음'}</span>`}
+function diffs(P,a,aL,b,bL){const F=[['아이디',d=>d.name],['종류',d=>tlabel(d)],['랙',d=>rackNameOf(P,d.rackId)],['위치(U)',d=>nf(d.u)],['크기(U)',d=>nf(d.size)],['모델',d=>d.model],['IP',d=>(d.ips||[]).join(', ')],['이전 후 위치',d=>d.dest],['메모',d=>d.note],['실사 확인',d=>d.checked?'확인':'미확인'],['포트',(d,L)=>L.map(l=>`${l.ap||'?'}→${l.uip||(l.unk?'확인불가':'')} ${l.up||''}`).sort().join(', ')]];
+  return F.map(([k,f])=>[k,String(f(a,aL)||''),String(f(b,bL)||'')]).filter(([,x,y])=>x!==y)}
+function fuse(m,mL,t,tL){const tn=(t.mt||0)>(m.mt||0),N=tn?t:m,O=tn?m:t,d={...N};
+  ['model','dest','note','typeEtc'].forEach(k=>{if(!String(N[k]||'').trim()&&String(O[k]||'').trim())d[k]=O[k]});
+  if(!(N.ips||[]).length&&(O.ips||[]).length)d.ips=O.ips;d.checked=!!(m.checked||t.checked);
+  const NL=tn?tL:mL,OL=tn?mL:tL;return {d:{...d,mt:Math.max(m.mt||0,t.mt||0)},L:NL.length?NL:OL}}
+const complementary=(P,c)=>diffs(P,c.mine,S.links.filter(l=>l.ad===c.mine.id),c.theirs,c.links).every(([k,a,b])=>!a||!b||k==='실사 확인');
+let MP=null;
+function openMerge(inc){
+  MP=planMerge(inc);const P=MP,c=P.conf;
+  const nothing=!P.addR.length&&!P.updR.length&&!P.addD.length&&!P.updD.length&&!P.delD.length&&!P.delR.length&&!c.length;
+  openSheet(`<h2>합치기 미리보기</h2>
+  <p class="note" style="margin-top:-6px">가져온 파일: ${esc(P.inc.meta?.from||'')} 랙 ${P.inc.racks.length} · 장비 ${P.inc.devices.length}</p>
+  <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div><b>${P.addR.length}</b><span>새 랙</span></div><div><b>${P.addD.length}</b><span>새 장비</span></div><div><b>${P.updD.length+P.updR.length}</b><span>더 최근 수정 반영</span></div><div><b>${P.delD.length+P.delR.length}</b><span>삭제 반영</span></div><div><b style="color:${c.length?'var(--amb)':'inherit'}">${c.length}</b><span>확인 필요</span></div></div>
+  ${nothing?'<p class="note">이미 같은 데이터입니다. 바뀔 내용이 없습니다.</p>':''}
+  ${c.length?`<div class="sec"><h3>확인 필요 ${c.length}건</h3><p class="note" style="margin:-4px 0 8px">서로 다른 칸을 고쳤으면 "두 수정 모두 반영", 같은 칸을 다르게 고쳤으면 더 최근 쪽이 기본입니다. 같은 자리 겹침은 자료를 잃지 않도록 "둘 다 유지"가 기본입니다.</p>${c.map((x,i)=>`<div class="mconf"><div class="mhead">${x.kind==='edit'?'같은 장비를 서로 다르게 수정':'같은 랙 · 같은 위치에 다른 장비'}</div>${x.kind==='edit'?`<table class="dtab"><tr><th>항목</th><th>이 폰</th><th>가져온 것</th></tr>${diffs(P,x.mine,S.links.filter(l=>l.ad===x.mine.id),x.theirs,x.links).map(([k,a,b])=>`<tr><td>${esc(k)}</td><td>${esc(a||'-')}</td><td>${esc(b||'-')}</td></tr>`).join('')}</table>`:''}
+    <label class="opt"><input type="radio" name="mc${i}" value="m"${x.pick==='m'?' checked':''}> <span><span class="tag t-same">이 폰</span> ${devLine(P,x.mine,S.links.filter(l=>l.ad===x.mine.id))}</span></label>
+    <label class="opt"><input type="radio" name="mc${i}" value="t"${x.pick==='t'?' checked':''}> <span><span class="tag t-cross">가져온 것</span> ${devLine(P,x.theirs,x.links)}</span></label>
+    ${x.kind==='edit'?`<label class="opt"><input type="radio" name="mc${i}" value="f"${x.pick==='f'?' checked':''}> <span>두 수정 모두 반영 <span class="note">(한쪽만 적은 칸은 그 값을 쓰고, 둘 다 다르게 적은 칸은 더 최근 값)</span></span></label>`:''}
+    ${x.kind==='dup'?`<label class="opt"><input type="radio" name="mc${i}" value="b"${x.pick==='b'?' checked':''}> <span>둘 다 유지 <span class="note">(가져온 장비는 미배치로 두고 메모에 원래 위치 기록)</span></span></label>`:''}</div>`).join('')}</div>`:''}
+  <div class="row"><button class="btn ghost" data-act="close">취소</button>${nothing?'':'<button class="btn" data-act="applyMerge">합치기 적용</button>'}</div>`);
+}
+function chooseImport(obj){
+  let o;try{o=migrate(JSON.parse(JSON.stringify(obj)))}catch(e){pop('불러오기 실패: '+e.message);return}
+  const isEmpty=!S.devices.length&&!S.racks.length||S.meta.sample;
+  if(isEmpty){importObj(o);return}
+  pop(`가져온 데이터: 랙 ${o.racks.length} · 장비 ${o.devices.length}${o.meta?.from?`\n보낸 사람: ${o.meta.from}`:''}\n\n이 폰의 데이터와 어떻게 할까요?\n· 합치기: 두 데이터를 하나로 모음 (추천)\n· 전체 바꾸기: 이 폰 데이터를 지우고 가져온 것으로`,['취소','전체 바꾸기','합치기'],'데이터 불러오기').then(async k=>{
+    if(k===2)openMerge(o);
+    else if(k===1&&await pop('이 폰의 데이터가 모두 지워지고 가져온 데이터로 바뀝니다.\n필요하면 먼저 JSON 백업을 하세요.',['취소','바꾸기'],'전체 바꾸기')===1)importObj(o);
+  });
+}
+/* ---------- 보내기 · QR ---------- */
+const exportObj=()=>({v:2,meta:{project:S.meta.project||'',from:worker||'',sentAt:Date.now()},racks:S.racks,devices:S.devices,links:S.links,deleted:S.deleted||[]});
+const fileName=()=>`rackmap-${(worker||'data').replace(/[\\/:*?"<>|\s]/g,'_')}-${stamp()}.json`;
+async function shareJson(){
+  const txt=JSON.stringify(exportObj()),name=fileName();
+  try{const f=new File([txt],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'랙맵 데이터'});return}}catch(e){if(e.name==='AbortError')return}
+  await saveFile(name,txt,'application/json');toast('공유 화면을 열 수 없어 파일로 저장했습니다');
+}
+const b64e=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
+const b64d=t=>{const s=atob(t),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
+async function zip(txt){const u=new TextEncoder().encode(txt);if(window.CompressionStream){try{const b=await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();return {f:'Z',d:b64e(new Uint8Array(b))}}catch(e){}}return {f:'N',d:b64e(u)}}
+async function unzip(f,d){const u=b64d(d);if(f==='Z'){const b=await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();return new TextDecoder().decode(b)}return new TextDecoder().decode(u)}
+const QCH=620;
+async function buildFrames(){const z=await zip(JSON.stringify(exportObj())),sid=Math.random().toString(36).slice(2,6),n=Math.ceil(z.d.length/QCH)||1,fr=[];for(let i=0;i<n;i++)fr.push(`RM1:${sid}:${i}:${n}:${z.f}:${z.d.slice(i*QCH,(i+1)*QCH)}`);return fr}
+let QS=null;
+async function openQrSend(){
+  await Promise.all([window.qrcode?0:loadScript('qrcode.min.js')]).catch(()=>{});
+  if(!window.qrcode){pop('QR 모듈(qrcode.min.js)을 찾을 수 없습니다.');return}
+  const fr=await buildFrames();
+  openSheet(`<h2>QR로 보내기</h2>
+  <p class="note" style="margin-top:-6px">받는 폰에서 <b>데이터·PDF → QR로 받기</b>를 누르고 이 화면을 비추세요. QR ${fr.length}장이 자동으로 반복 재생됩니다.</p>
+  <div class="qrbox"><div id="qrimg"></div></div>
+  <div class="bar" style="justify-content:center;margin-top:10px"><span class="note" id="qrcount">1 / ${fr.length}</span></div>
+  <div class="bar" style="justify-content:center"><button class="btn ghost sm" data-act="qrSpeed" data-v="600">느리게</button><button class="btn ghost sm" data-act="qrSpeed" data-v="350">보통</button><button class="btn ghost sm" data-act="qrSpeed" data-v="200">빠르게</button><button class="btn ghost sm" data-act="qrPause">일시정지</button></div>
+  <p class="note">화면 밝기를 최대로 올리면 더 잘 읽힙니다. 받는 쪽이 놓친 QR은 다음 반복 때 채워집니다.</p>
+  <div class="row"><button class="btn" data-act="close">닫기</button></div>`);
+  QS={fr,i:0,ms:350,paused:false,t:null,lock:null};
+  try{QS.lock=await navigator.wakeLock?.request('screen')}catch(e){}
+  const draw=()=>{if(!QS||!$('#qrimg'))return stopQrSend();const q=qrcode(0,'L');q.addData(QS.fr[QS.i],'Byte');q.make();$('#qrimg').innerHTML=q.createSvgTag({cellSize:4,margin:4,scalable:true});$('#qrcount').textContent=`${QS.i+1} / ${QS.fr.length}`};
+  const tick=()=>{if(!QS)return;if(!QS.paused){draw();QS.i=(QS.i+1)%QS.fr.length}QS.t=setTimeout(tick,QS.ms)};
+  tick();
+}
+function stopQrSend(){if(!QS)return;clearTimeout(QS.t);try{QS.lock&&QS.lock.release()}catch(e){}QS=null}
+let QR=null;
+async function openQrRecv(){
+  if(window.claude){pop('QR 받기는 카메라가 필요해 홈 화면에 설치한 랙맵 앱에서만 됩니다.');return}
+  if(!navigator.mediaDevices?.getUserMedia){pop('이 브라우저에서는 카메라를 쓸 수 없습니다. 홈 화면에 설치한 앱(아이폰 Safari / 안드로이드 Chrome)에서 해 주세요.');return}
+  if(!window.jsQR){try{await loadScript('jsqr.min.js')}catch(e){pop('QR 인식 모듈(jsqr.min.js)을 찾을 수 없습니다.');return}}
+  openSheet(`<h2>QR로 받기</h2>
+  <p class="note" style="margin-top:-6px">보내는 폰의 QR 화면을 카메라에 비추세요. 다 모이면 자동으로 불러오기 화면이 뜹니다.</p>
+  <div class="cam"><video id="qrv" playsinline muted autoplay></video><div class="aim"></div></div>
+  <div class="qprog"><div class="meter" style="max-width:none"><i id="qrbar" style="width:0%"></i></div><span class="note" id="qrstat">QR을 찾는 중…</span></div>
+  <div id="qrcells" class="qcells"></div>
+  <div class="row"><button class="btn ghost" data-act="close">취소</button></div>`);
+  QR={parts:new Map(),sid:'',n:0,f:'',stream:null,c:document.createElement('canvas'),last:0,done:false};
+  try{QR.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false})}
+  catch(e){closeSheet();pop(e.name==='NotAllowedError'?'카메라 권한이 거부되었습니다. 폰 설정에서 이 앱(브라우저)의 카메라를 허용해 주세요.':'카메라를 열 수 없습니다: '+e.message);return}
+  const v=$('#qrv');v.srcObject=QR.stream;try{await v.play()}catch(e){}
+  const loop=()=>{if(!QR||QR.done||!$('#qrv'))return;requestAnimationFrame(loop);const now=performance.now();if(now-QR.last<110||v.readyState<2)return;QR.last=now;
+    const w=Math.min(720,v.videoWidth),h=Math.round(v.videoHeight*w/v.videoWidth);if(!w||!h)return;QR.c.width=w;QR.c.height=h;const x=QR.c.getContext('2d',{willReadFrequently:true});x.drawImage(v,0,0,w,h);
+    const r=jsQR(x.getImageData(0,0,w,h).data,w,h,{inversionAttempts:'dontInvert'});if(r&&r.data)ingest(r.data)};
+  requestAnimationFrame(loop);
+}
+function ingest(t){
+  if(!QR)return false;const m=/^RM1:(\w+):(\d+):(\d+):([ZN]):(.*)$/s.exec(t);if(!m){$('#qrstat')&&($('#qrstat').textContent='랙맵 QR이 아닙니다');return false}
+  const [,sid,i,n,f,d]=m;if(sid!==QR.sid){QR.sid=sid;QR.n=+n;QR.f=f;QR.parts=new Map();const cells=$('#qrcells');if(cells)cells.innerHTML=Array.from({length:+n},(_,k)=>`<i id="qc${k}"></i>`).join('')}
+  if(!QR.parts.has(+i)){QR.parts.set(+i,d);const c=$('#qc'+i);if(c)c.className='ok';if(navigator.vibrate)try{navigator.vibrate(15)}catch(e){}}
+  const got=QR.parts.size;if($('#qrbar'))$('#qrbar').style.width=(got/QR.n*100)+'%';if($('#qrstat'))$('#qrstat').textContent=`받음 ${got} / ${QR.n}`;
+  if(got===QR.n&&!QR.done){QR.done=true;const all=Array.from({length:QR.n},(_,k)=>QR.parts.get(k)).join('');const fl=QR.f;stopQrRecv();
+    unzip(fl,all).then(txt=>{closeSheet();chooseImport(JSON.parse(txt))}).catch(e=>{closeSheet();pop('받은 데이터를 읽지 못했습니다: '+e.message)})}
+  return true;
+}
+function stopQrRecv(){if(!QR)return;try{QR.stream&&QR.stream.getTracks().forEach(t=>t.stop())}catch(e){}if(QR.done){QR.stream=null}else QR=null}
+window.__rmTest={buildFrames,ingest:t=>{if(!QR)QR={parts:new Map(),sid:'',n:0,f:'',done:false};return ingest(t)},planMerge,exportObj};
 function importObj(o){o=migrate(o);o.meta.sample=false;S=o;curRack='';curId='';rview='one';topoF=null;save();sel='';render();toast(`불러왔습니다: 랙 ${o.racks.length} · 장비 ${o.devices.length}`)}
-$('#fileIn').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>importObj(JSON.parse(t))).catch(err=>pop('불러오기 실패: '+err.message)).finally(()=>e.target.value='')});
-const empty=()=>({v:2,meta:{project:'',sample:false},racks:[],devices:[],links:[]});
+$('#fileIn').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>chooseImport(JSON.parse(t))).catch(err=>pop('불러오기 실패: '+err.message)).finally(()=>e.target.value='')});
+const empty=()=>({v:2,meta:{project:'',sample:false},racks:[],devices:[],links:[],deleted:[]});
 
 /* ---------- 이벤트 ---------- */
 const acts={
   close:closeSheet,newRack:()=>openRack(''),newDev:()=>openDev(''),toList,openAll:()=>{groups().forEach(([k])=>openG.add(k));saveOpenG();renderRacks()},closeAll:()=>{openG.clear();saveOpenG();renderRacks()},moreCables:()=>{cLimit+=300;renderCables()},makePdf,rackTopo:b=>{topoF=b.dataset.id;sel='';zoom=0;$('#topo').innerHTML='';go('topo')},mode:b=>{rview=b.dataset.m;if(rview==='one'&&!rack(curRack))curRack=defaultRack();renderRacks();window.scrollTo(0,0)},pickId:b=>{curId=b.dataset.v;renderRacks()},pdfFor:b=>openPdf({t:b.dataset.t,v:b.dataset.v}),newDevId:()=>openDev(''),
   saveRack:b=>saveRack(b.dataset.id),saveDev,pdf:()=>openPdf(),
   copyDev:b=>{const id=b.dataset.id;closeSheet();openDev('',null,null,id)},
-  delRack:b=>twoTap(b,()=>{const id=b.dataset.id;S.devices.forEach(d=>{if(d.rackId===id)d.rackId=''});S.racks=S.racks.filter(r=>r.id!==id);if(curRack===id)curRack='';save();closeSheet();render();toast('랙을 삭제했습니다. 장비는 미배치로 옮겼습니다')}),
-  delDev:b=>twoTap(b,()=>{const id=b.dataset.id;S.devices=S.devices.filter(d=>d.id!==id);S.links=S.links.filter(l=>l.ad!==id);if(sel===id)sel='';save();closeSheet();render();toast('장비를 삭제했습니다')}),
+  delRack:b=>twoTap(b,()=>{const id=b.dataset.id;tomb('r',id);S.devices.forEach(d=>{if(d.rackId===id){d.rackId='';touch(d)}});S.racks=S.racks.filter(r=>r.id!==id);if(curRack===id)curRack='';save();closeSheet();render();toast('랙을 삭제했습니다. 장비는 미배치로 옮겼습니다')}),
+  delDev:b=>twoTap(b,()=>{const id=b.dataset.id;tomb('d',id);S.devices=S.devices.filter(d=>d.id!==id);S.links=S.links.filter(l=>l.ad!==id);if(sel===id)sel='';save();closeSheet();render();toast('장비를 삭제했습니다')}),
   addIp:()=>{editIps.push('');renderIps();$(`[data-ip="${editIps.length-1}"]`).focus()},
   rmIp:b=>{editIps.splice(+b.dataset.i,1);renderIps()},
   addPort:()=>{editRows.push({id:uid(),ap:'',uip:'',up:'',unk:false});renderPorts()},
@@ -861,10 +1025,14 @@ const acts={
   clearSample:b=>twoTap(b,()=>{S=empty();save();render()},'한 번 더 누르면 지웁니다'),
   loadSample:b=>twoTap(b,()=>{S=sample();save();go('racks')},'현재 데이터가 대체됩니다 — 다시 누르기'),
   reset:b=>twoTap(b,()=>{S=empty();save();sel='';render();toast('모두 지웠습니다')},'정말 전체 삭제'),
-  exportJson:()=>saveFile(`rackmap-${stamp()}.json`,JSON.stringify(S,null,1),'application/json'),
+  exportJson:()=>saveFile(fileName(),JSON.stringify(exportObj(),null,1),'application/json'),
+  shareJson,qrSend:openQrSend,qrRecv:openQrRecv,
+  qrSpeed:b=>{if(QS){QS.ms=+b.dataset.v}},qrPause:b=>{if(QS){QS.paused=!QS.paused;b.textContent=QS.paused?'다시 재생':'일시정지'}},
+  applyMerge:()=>{if(!MP)return;MP.conf.forEach((c,i)=>{const r=SI.querySelector(`[name=mc${i}]:checked`);if(r)c.pick=r.value});const P=MP;MP=null;closeSheet();applyMerge(P)},
+  saveWorker:()=>{const v=$('#wname').value.trim();worker=v;try{localStorage.setItem('rackmap.worker',v)}catch(e){}toast(v?`작업자: ${v}`:'작업자 이름을 지웠습니다');render()},
   importJson:()=>$('#fileIn').click(),
   copyJson:async()=>{try{await navigator.clipboard.writeText(JSON.stringify(S));toast('JSON을 복사했습니다')}catch(e){$('#pasteBox').value=JSON.stringify(S);$('#pasteBox').select();toast('아래 칸에 넣었습니다. 직접 복사하세요')}},
-  pasteImport:b=>{const t=$('#pasteBox').value.trim();if(!t){toast('붙여넣은 내용이 없습니다');return}twoTap(b,()=>{try{importObj(JSON.parse(t))}catch(e){pop('불러오기 실패: '+e.message)}},'현재 데이터 대체 — 다시 누르기')},
+  pasteImport:()=>{const t=$('#pasteBox').value.trim();if(!t){toast('붙여넣은 내용이 없습니다');return}try{chooseImport(JSON.parse(t))}catch(e){pop('불러오기 실패: '+e.message)}},
   csvDev:()=>saveFile(`rackmap-장비-${stamp()}.csv`,csv([['랙','U','아이디','IP','종류','모델','이전후위치','실사확인','메모'],...devRows().map((r,i)=>[...r,S.devices.slice().sort((a,b)=>rackIdx(a.rackId)-rackIdx(b.rackId)||b.u-a.u)[i].note])]),'text/csv'),
   csvLink:()=>saveFile(`rackmap-결선-${stamp()}.csv`,csv([['아이디','위치','NIC포트','업링크IP','업링크장비','업링크포트','비고'],...linkRows()]),'text/csv'),
   unsel:()=>{sel='';renderTopo()},
