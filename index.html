@@ -253,6 +253,7 @@ td.mono{font-variant-numeric:tabular-nums;white-space:nowrap}
 <div class="pop" id="pop" hidden><div class="pop-in" role="alertdialog" aria-modal="true" aria-labelledby="popT"><h3 id="popT">확인</h3><p id="popMsg"></p><div class="row" id="popBtns"></div></div></div>
 <div class="toast" id="toast" hidden></div>
 <input type="file" id="fileIn" accept=".json,application/json" hidden>
+<input type="file" id="xlsIn" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
 
 <script>
 {
@@ -853,8 +854,10 @@ function renderData(){
     <div class="card"><h3>개인정보 · 저장 위치</h3><p>입력한 랙·장비·IP 정보는 <b>이 폰 안에만</b> 저장되며, 앱은 외부 서버와 통신하지 않도록 차단되어 있습니다. 데이터가 폰 밖으로 나가는 경우는 직접 JSON·PDF·CSV 파일을 저장하거나 공유할 때뿐입니다.</p></div>
     <div class="card"><h3>백업 · 다른 기기로 옮기기</h3><p>데이터는 이 기기 안에만 저장됩니다(${(sz/1024).toFixed(1)} KB). 작업 후 JSON으로 백업하고, 다른 기기에서는 같은 앱에서 불러오세요.</p>
       <div class="bar"><button class="btn" data-act="exportJson">JSON 백업</button><button class="btn ghost" data-act="importJson">JSON 불러오기</button><button class="btn ghost" data-act="copyJson">복사</button></div></div>
-    <div class="card"><h3>엑셀용 CSV</h3><p>장비 목록과 결선표를 CSV로 저장합니다(엑셀 한글 깨짐 없음).</p>
-      <div class="bar"><button class="btn ghost" data-act="csvDev">장비 CSV</button><button class="btn ghost" data-act="csvLink">결선 CSV</button></div></div>
+    <div class="card share"><h3>엑셀로 작성해서 가져오기</h3><p>PC 엑셀에서 양식에 맞춰 적고 가져옵니다. 같은 랙 번호 + 위치(U)의 장비는 엑셀 내용으로 수정되고, 새 장비는 추가됩니다. 잘못된 줄은 몇 행인지 알려줍니다.</p>
+      <div class="bar"><button class="btn ghost" data-act="xlsTpl">빈 양식 받기</button><button class="btn ghost" data-act="xlsOut">현재 데이터를 엑셀로</button><button class="btn" data-act="xlsIn">엑셀 가져오기</button></div>
+      <p class="note" style="margin:10px 0 0"><b>PC 파일을 폰으로:</b> ① PC의 랙맵에서 엑셀 가져오기 → QR로 보내기 → 폰에서 QR로 받기, 또는 ② 엑셀 파일을 USB · AirDrop · Quick Share로 폰에 옮긴 뒤 폰에서 엑셀 가져오기</p>
+      <div class="bar" style="margin-top:8px"><button class="btn ghost sm" data-act="csvDev">장비 CSV</button><button class="btn ghost sm" data-act="csvLink">결선 CSV</button></div></div>
     <div class="card"><h3>붙여넣어 불러오기</h3><p>복사해 둔 JSON 텍스트로 불러옵니다. 현재 데이터는 대체됩니다.</p>
       <textarea id="pasteBox" placeholder='{"v":2, ...}'></textarea><div class="bar" style="margin-top:8px"><button class="btn ghost" data-act="pasteImport">불러오기</button></div></div>
     <div class="card"><h3>초기화</h3><p>이 기기에 저장된 모든 랙·장비·결선을 지웁니다. 먼저 백업하세요.</p>
@@ -878,7 +881,7 @@ const portsOf=L=>L.map(l=>[l.ap,l.uip,l.up,!!l.unk].join('|')).sort().join('\n')
 const fval=(d,k,L)=>k==='ports'?portsOf(L):k==='ips'?(d.ips||[]).join(','):k==='u'||k==='size'?String(+d[k]):k==='checked'?String(!!d.checked):String(d[k]??'');
 const fTime=(d,k)=>d.ft?(d.ft[k]||0):(d.mt||0);
 const cKey=(d,L)=>JSON.stringify([d.name,d.type,d.typeEtc,d.rackId,+d.u,+d.size,d.model,d.ips,d.dest,d.note,!!d.checked,L.map(l=>[l.ap,l.uip,l.up,!!l.unk].join('|')).sort()]);
-function planMerge(inc){
+function planMerge(inc,opt={}){
   inc=migrate(JSON.parse(JSON.stringify(inc)));
   const P={addR:[],updR:[],addD:[],updD:[],delD:[],delR:[],conf:[],rmap:{},inc};
   const T=new Map();[...(S.deleted||[]),...inc.deleted].forEach(t=>{const k=t.t+':'+t.id;if(!T.has(k)||T.get(k).at<t.at)T.set(k,t)});
@@ -889,7 +892,7 @@ function planMerge(inc){
   const IL=id=>inc.links.filter(l=>l.ad===id),ML=id=>S.links.filter(l=>l.ad===id);
   inc.devices.forEach(d0=>{const d={...d0,rackId:d0.rackId?(P.rmap[d0.rackId]||''):''},L=IL(d0.id),loc=dev(d.id);
     if(loc){if(cKey(loc,ML(loc.id))===cKey(d,L))return;const newer=(d.mt||0)>(loc.mt||0);
-      if(loc.mt&&d.mt&&(loc.mb||'')!==(d.mb||''))P.conf.push({kind:'edit',mine:loc,theirs:d,links:L,pick:'f'});
+      if(!opt.trust&&loc.mt&&d.mt&&(loc.mb||'')!==(d.mb||''))P.conf.push({kind:'edit',mine:loc,theirs:d,links:L,pick:'f'});
       else{const r=fuse(loc,ML(loc.id),d,L);if(cKey(r.d,r.L)!==cKey(loc,ML(loc.id)))P.updD.push({d:r.d,links:r.L})}return}
     const t=T.get('d:'+d.id);if(t&&t.at>=(d.mt||0))return;
     const ov=d.rackId&&rack(d.rackId)?devsIn(d.rackId).find(x=>overlap(+d.u,+d.size,x.u,x.size)):null;
@@ -929,8 +932,8 @@ const DK={'아이디':'name','종류':'type','랙':'rackId','위치(U)':'u','크
 function diffTable(P,x){const mL=S.links.filter(l=>l.ad===x.mine.id),r=fuse(x.mine,mL,x.theirs,x.links);
   return `<table class="dtab"><tr><th>항목</th><th>이 폰</th><th>가져온 것</th></tr>${diffs(P,x.mine,mL,x.theirs,x.links).map(([k,a,b])=>{const w=r.pick[DK[k]]||'m',tm=fTime(x.mine,DK[k]),tt=fTime(x.theirs,DK[k]);return `<tr><td>${esc(k)}</td><td class="${w==='m'?'win':''}">${esc(a||'-')}<br><span class="note">${fmtT(tm)}</span></td><td class="${w==='t'?'win':''}">${esc(b||'-')}<br><span class="note">${fmtT(tt)}</span></td></tr>`}).join('')}</table><p class="note" style="margin:2px 0 4px">✓ 표시가 "칸별 최신 반영" 결과입니다 (칸마다 더 최근에 고친 값).</p>`}
 let MP=null;
-function openMerge(inc){
-  MP=planMerge(inc);const P=MP,c=P.conf;
+function openMerge(inc,opt={}){
+  MP=planMerge(inc,opt);const P=MP,c=P.conf;
   const nothing=!P.addR.length&&!P.updR.length&&!P.addD.length&&!P.updD.length&&!P.delD.length&&!P.delR.length&&!c.length;
   openSheet(`<h2>합치기 미리보기</h2>
   <p class="note" style="margin-top:-6px">가져온 파일: ${esc(P.inc.meta?.from||'')} 랙 ${P.inc.racks.length} · 장비 ${P.inc.devices.length}</p>
@@ -1017,8 +1020,118 @@ function ingest(t){
 }
 function stopQrRecv(){if(!QR)return;try{QR.stream&&QR.stream.getTracks().forEach(t=>t.stop())}catch(e){}if(QR.done){QR.stream=null}else QR=null}
 window.__rmTest={buildFrames,ingest:t=>{if(!QR)QR={parts:new Map(),sid:'',n:0,f:'',done:false};return ingest(t)},planMerge,exportObj};
+/* ---------- 엑셀 ---------- */
+const XH={dev:['랙 번호*','위치(U)*','크기(U)','아이디*','종류','기타 종류','모델','IP (여러 개는 쉼표)','이전 후 위치','실사 확인 (O)','메모'],
+  nic:['랙 번호*','위치(U)*','아이디','서버 NIC 포트','업링크 장비 IP','업링크 포트','확인불가 (O)'],
+  rack:['랙 번호*','위치 (층·전산실·열)','높이(U)','메모']};
+const XK={dev:['랙번호','위치(U)','크기','아이디','종류','기타종류','모델','IP','이전후위치','실사확인','메모'],nic:['랙번호','위치(U)','아이디','서버NIC포트','업링크장비IP','업링크포트','확인불가'],rack:['랙번호','위치','높이','메모']};
+const TNAME={'서버':'server','server':'server','스토리지':'storage','storage':'storage','스위치':'switch','switch':'switch','라우터':'router','l3':'router','라우터/l3':'router','방화벽':'firewall','firewall':'firewall','웹방화벽':'waf','waf':'waf','l4':'lb','로드밸런서':'lb','l4/로드밸런서':'lb','lb':'lb','패치패널':'patch','기타':'other'};
+const yes=v=>/^(o|y|yes|예|v|✓|✔|1|true)$/i.test(String(v).trim());
+async function getXLSX(){if(!window.XLSX)await loadScript('xlsx.mini.min.js');return window.XLSX}
+const XGUIDE=[['랙맵 엑셀 양식 작성법'],[''],
+ ['1. "장비" 시트','장비를 한 줄에 하나씩 적습니다. * 표시는 꼭 적어야 하는 칸입니다.'],
+ ['2. "NIC·업링크" 시트','포트를 한 줄에 하나씩 적습니다. 어느 장비의 포트인지는 랙 번호 + 위치(U)로 찾습니다.'],
+ ['3. "랙" 시트 (선택)','랙의 위치(층·열)나 높이를 정할 때만 적습니다. 적지 않은 랙은 높이 42U로 자동 생성됩니다.'],
+ ['4. 저장 후 가져오기','엑셀 형식(.xlsx)으로 저장 → 랙맵 데이터·PDF 탭 → 엑셀 가져오기'],[''],
+ ['칸','설명'],
+ ['위치(U)','장비 아래쪽 U 번호. 12.5처럼 소수점 가능'],['크기(U)','비우면 1'],
+ ['종류','서버 / 스토리지 / 스위치 / 라우터 / 방화벽 / 웹방화벽 / L4 / 패치패널 / 기타. 그 외 값은 "기타"로 들어가고 적은 값은 기타 종류로 저장'],
+ ['IP','여러 개는 쉼표로 구분 (예: 121.111.10.11, 121.111.10.111)'],
+ ['실사 확인 · 확인불가','O 또는 Y를 적으면 체크'],
+ ['업링크 장비 IP','상단 스위치 등의 IP. 그 장비도 "장비" 시트에 IP와 함께 있어야 구성도에 선으로 이어집니다'],[''],
+ ['예시: 장비 시트'],XH.dev,['A01','42','1','NET-CORE','스위치','','Nexus 93180YC','10.0.0.2','','O',''],['A01','20','1','acme01','서버','','Dell R650','121.111.10.11, 121.111.10.111','B동 C03 U20','',''],[''],
+ ['예시: NIC·업링크 시트'],XH.nic,['A01','20','acme01','1','10.0.0.2','1',''],['A01','20','acme01','2','','','O'],[''],
+ ['주의'],['· 이 작성법 시트의 예시는 가져오지 않습니다. "장비" · "NIC·업링크" · "랙" 시트만 읽습니다.'],
+ ['· 같은 랙 번호 + 같은 위치(U)의 장비가 이미 앱에 있으면, 엑셀 내용으로 수정됩니다.'],
+ ['· NIC·업링크 시트에 한 줄도 없는 장비는 앱에 있던 기존 포트를 그대로 둡니다.'],
+ ['· 랙에 배치되지 않은(미배치) 장비는 엑셀에 포함되지 않습니다.']];
+async function exportExcel(withData){
+  let X;try{X=await getXLSX()}catch(e){pop('엑셀 모듈(xlsx.mini.min.js)을 찾을 수 없습니다.');return}
+  const wb=X.utils.book_new(),ws=(rows,w)=>{const t=X.utils.aoa_to_sheet(rows);t['!cols']=w.map(x=>({wch:x}));return t};
+  const placed=S.devices.filter(d=>rack(d.rackId)).sort((a,b)=>rackIdx(a.rackId)-rackIdx(b.rackId)||b.u-a.u);
+  const devs=withData?placed.map(d=>[rack(d.rackId).name,nf(d.u),nf(d.size),d.name,(TYPES[d.type]||TYPES.other)[0],d.type==='other'?d.typeEtc||'':'',d.model||'',(d.ips||[]).join(', '),d.dest||'',d.checked?'O':'',d.note||'']):[];
+  const nics=withData?placed.flatMap(d=>S.links.filter(l=>l.ad===d.id).map(l=>[rack(d.rackId).name,nf(d.u),d.name,l.ap||'',l.uip||'',l.up||'',l.unk?'O':''])):[];
+  const racks=withData?S.racks.map(r=>[r.name,r.loc||'',+r.h||42,r.note||'']):[];
+  X.utils.book_append_sheet(wb,ws(XGUIDE,[24,96]),'작성법');
+  X.utils.book_append_sheet(wb,ws([XH.dev,...devs],[10,9,8,16,10,12,18,32,16,12,24]),'장비');
+  X.utils.book_append_sheet(wb,ws([XH.nic,...nics],[10,9,16,14,16,12,12]),'NIC·업링크');
+  X.utils.book_append_sheet(wb,ws([XH.rack,...racks],[10,24,9,24]),'랙');
+  const out=new Uint8Array(X.write(wb,{bookType:'xlsx',type:'array'}));
+  await saveFile(withData?`rackmap-${(worker||'data').replace(/[\\/:*?"<>|\s]/g,'_')}-${stamp()}.xlsx`:'rackmap-엑셀양식.xlsx',out,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+function sheetRows(X,wb,name,keys){
+  if(!name)return null;
+  const all=X.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:false,defval:''}).map(r=>r.map(c=>String(c??'').trim()));
+  const norm=h=>h.replace(/[\s*]/g,'');
+  const hi=all.findIndex(r=>r.some(c=>norm(c).startsWith('랙번호')));if(hi<0)return {err:`"${name}" 시트에서 제목 줄(랙 번호 …)을 찾지 못했습니다.`};
+  const hdr=all[hi].map(norm),idx=keys.map(k=>hdr.findIndex(h=>h.startsWith(k.replace(/\s/g,''))));
+  return {rows:all.slice(hi+1).map((r,i)=>({n:hi+2+i,v:Object.fromEntries(keys.map((k,j)=>[k,idx[j]>=0?(r[idx[j]]||''):'']))})).filter(x=>Object.values(x.v).some(Boolean))};
+}
+async function importExcel(file){
+  let X;try{X=await getXLSX()}catch(e){pop('엑셀 모듈(xlsx.mini.min.js)을 찾을 수 없습니다.');return}
+  let wb;try{wb=X.read(new Uint8Array(await file.arrayBuffer()),{type:'array'})}catch(e){pop('엑셀 파일을 읽지 못했습니다. .xlsx 형식으로 저장했는지 확인해 주세요.\n'+e.message);return}
+  const nm=k=>wb.SheetNames.find(n=>n.replace(/\s/g,'').includes(k));
+  let dN=nm('장비'),nN=nm('NIC')||nm('업링크'),rN=wb.SheetNames.find(n=>n.replace(/\s/g,'')==='랙');
+  if(!dN&&wb.SheetNames.length===1)dN=wb.SheetNames[0];
+  if(!dN){pop('"장비" 시트를 찾을 수 없습니다. 앱에서 받은 랙맵 엑셀 양식을 사용해 주세요.');return}
+  const D=sheetRows(X,wb,dN,XK.dev),N=sheetRows(X,wb,nN,XK.nic)||{rows:[]},RK=sheetRows(X,wb,rN,XK.rack)||{rows:[]};
+  for(const t of [D,N,RK])if(t.err){pop(t.err);return}
+  const errs=[],warns=[],now=Date.now(),by=(worker||'이름 없음')+' (엑셀)';
+  const E=(sh,n,m)=>errs.push(`${sh} ${n}행: ${m}`),W=(sh,n,m)=>warns.push(`${sh} ${n}행: ${m}`);
+  const racks=new Map();
+  const rackFor=name=>{const k=name.toLowerCase();if(racks.has(k))return racks.get(k);const l=rackByName(name);const r=l?{...l}:{id:uid(),name,loc:'',h:42,note:'',mt:now,mb:by};racks.set(k,r);return r};
+  RK.rows.forEach(({n,v})=>{if(!v['랙번호']){E('랙',n,'랙 번호가 비어 있습니다');return}const r=rackFor(v['랙번호']);const h=v['높이']?parseFloat(v['높이']):(+r.h||42);
+    if(!(h>=1&&h<=60)){E('랙',n,`높이 "${v['높이']}"가 올바르지 않습니다 (1~60)`);return}
+    const nr={...r,loc:v['위치']||r.loc||'',h,note:v['메모']||r.note||''};if(nr.loc!==r.loc||+nr.h!==+r.h||nr.note!==r.note){nr.mt=now;nr.mb=by}racks.set(r.name.toLowerCase(),nr)});
+  const devs=[],pos=new Map(),matched=new Map();
+  D.rows.forEach(({n,v})=>{
+    const rk=v['랙번호'],u=parseFloat(String(v['위치(U)']).replace(',','.')),size=v['크기']?parseFloat(String(v['크기']).replace(',','.')):1,name=v['아이디'];
+    if(!rk||!v['위치(U)']||!name){E('장비',n,'랙 번호 · 위치(U) · 아이디는 꼭 적어야 합니다');return}
+    if(!(u>=1)){E('장비',n,`위치(U) "${v['위치(U)']}"가 숫자가 아닙니다`);return}
+    if(!(size>0)){E('장비',n,`크기(U) "${v['크기']}"가 숫자가 아닙니다`);return}
+    const ips=String(v['IP']).split(/[,;\s]+/).map(x=>x.trim()).filter(Boolean),bad=ips.find(x=>!isIP(x));
+    if(bad){E('장비',n,`IP 형식 오류 "${bad}"`);return}
+    const r=rackFor(rk);if(u+size-1>(+r.h||42)+1e-9){E('장비',n,`랙 ${r.name}은 ${r.h}U까지입니다 (위치 ${nf(u)}, 크기 ${nf(size)})`);return}
+    const clash=devs.find(x=>x.rackId===r.id&&overlap(u,size,x.u,x.size));if(clash){E('장비',n,`같은 시트 ${clash._n}행 (${clash.name})과 위치가 겹칩니다`);return}
+    const tl=String(v['종류']).trim(),tk=TNAME[tl.toLowerCase()]||(tl?'other':'server');
+    const old=rackByName(rk)?devsIn(rackByName(rk).id).find(x=>Math.abs(x.u-u)<1e-9):null;
+    const d={id:old?old.id:uid(),rackId:r.id,u:Math.round(u*100)/100,size:Math.round(size*100)/100,name,type:tk,typeEtc:tk==='other'?(v['기타종류']||(TNAME[tl.toLowerCase()]?'':tl)):'',model:v['모델'],ips,dest:v['이전후위치'],note:v['메모'],checked:yes(v['실사확인']),mt:now,mb:by,_n:n};
+    if(old){matched.set(d.id,old);if(old.name.toLowerCase()!==name.toLowerCase())W('장비',n,`랙 ${r.name} U${nf(u)}의 기존 장비 "${old.name}"를 "${name}"(으)로 수정합니다`)}
+    devs.push(d);pos.set(r.name.toLowerCase()+'|'+d.u,d)});
+  const links=[],hasNic=new Set();
+  N.rows.forEach(({n,v})=>{
+    const rk=v['랙번호'],u=parseFloat(String(v['위치(U)']).replace(',','.'));
+    if(!rk||!(u>=1)){E('NIC·업링크',n,'랙 번호 · 위치(U)를 확인해 주세요');return}
+    let d=pos.get(rk.toLowerCase()+'|'+(Math.round(u*100)/100));
+    if(!d){const lr=rackByName(rk),ld=lr?devsIn(lr.id).find(x=>Math.abs(x.u-u)<1e-9):null;if(ld){d={...ld,ips:[...(ld.ips||[])],mt:now,mb:by,_n:n};devs.push(d);pos.set(rk.toLowerCase()+'|'+ld.u,d);matched.set(d.id,ld);rackFor(rk)}}
+    if(!d){E('NIC·업링크',n,`랙 ${rk} U${v['위치(U)']}에 해당하는 장비가 장비 시트에도 앱에도 없습니다`);return}
+    if(v['아이디']&&v['아이디'].toLowerCase()!==String(d.name).toLowerCase())W('NIC·업링크',n,`아이디 "${v['아이디']}"가 그 위치의 장비 "${d.name}"와 다릅니다 (위치 기준으로 연결함)`);
+    const uip=v['업링크장비IP'];if(uip&&!isIP(uip)){E('NIC·업링크',n,`업링크 장비 IP 형식 오류 "${uip}"`);return}
+    if(uip&&(d.ips||[]).some(x=>ipKey(x)===ipKey(uip))){E('NIC·업링크',n,`업링크 IP ${uip}가 그 장비 자신의 IP입니다`);return}
+    const unk=yes(v['확인불가']);if(!v['서버NIC포트']&&!uip&&!v['업링크포트']&&!unk)return;
+    hasNic.add(d.id);links.push({id:uid(),ad:d.id,ap:v['서버NIC포트'],uip,up:v['업링크포트'],unk})});
+  // keep existing ports for matched devices without NIC rows
+  devs.forEach(d=>{if(!hasNic.has(d.id)&&matched.has(d.id))S.links.filter(l=>l.ad===d.id).forEach(l=>links.push({...l}))});
+  // uplink port duplicates (excel + other existing devices)
+  const seen=new Map();S.links.filter(l=>!devs.some(d=>d.id===l.ad)).forEach(l=>{if(l.uip&&l.up)seen.set(ipKey(l.uip)+'|'+String(l.up).toLowerCase(),dname(dev(l.ad)))});
+  links.forEach(l=>{if(!l.uip||!l.up)return;const k=ipKey(l.uip)+'|'+String(l.up).toLowerCase(),d=devs.find(x=>x.id===l.ad);if(seen.has(k))warns.push(`업링크 중복: ${l.uip} 포트 ${l.up}를 "${d.name}"와 "${seen.get(k)}"가 같이 씀`);else seen.set(k,d.name)});
+  devs.forEach(d=>delete d._n);
+  const usedR=new Set(devs.map(d=>d.rackId));racks.forEach(r=>{if(RK.rows.length)usedR.add(r.id)});
+  const inc={v:2,meta:{project:S.meta.project||'',from:by},racks:[...racks.values()].filter(r=>usedR.has(r.id)),devices:devs,links,deleted:[]};
+  const newD=devs.filter(d=>!matched.has(d.id)).length,newR=inc.racks.filter(r=>!rack(r.id)).length;
+  openSheet(`<h2>엑셀 가져오기 확인</h2>
+  <p class="note" style="margin-top:-6px">${esc(file.name)}</p>
+  <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div><b>${devs.length}</b><span>장비 줄</span></div><div><b>${links.length}</b><span>포트</span></div><div><b>${newR}</b><span>새 랙</span></div><div><b>${newD}</b><span>새 장비</span></div><div><b>${matched.size}</b><span>기존 장비와 같은 위치</span></div><div><b style="color:${errs.length?'var(--pink)':'inherit'}">${errs.length}</b><span>오류 줄 (제외)</span></div></div>
+  ${errs.length?`<div class="sec"><h3 style="color:var(--pink)">오류 ${errs.length}건 — 이 줄들은 가져오지 않습니다</h3><ul class="down">${errs.slice(0,60).map(x=>`<li>${esc(x)}</li>`).join('')}${errs.length>60?`<li class="note">외 ${errs.length-60}건</li>`:''}</ul></div>`:''}
+  ${warns.length?`<div class="sec"><h3 style="color:var(--amb)">확인 ${warns.length}건</h3><ul class="down">${warns.slice(0,40).map(x=>`<li>${esc(x)}</li>`).join('')}${warns.length>40?`<li class="note">외 ${warns.length-40}건</li>`:''}</ul></div>`:''}
+  ${devs.length?'':'<p class="note">가져올 장비가 없습니다.</p>'}
+  <div class="row"><button class="btn ghost" data-act="close">취소</button>${devs.length?`<button class="btn" data-act="xlsGo">${errs.length?'오류 줄 빼고 계속':'계속'}</button>`:''}</div>`);
+  XI=inc;
+}
+let XI=null;
 function importObj(o){o=migrate(o);o.meta.sample=false;S=o;curRack='';curId='';rview='one';topoF=null;save();sel='';render();toast(`불러왔습니다: 랙 ${o.racks.length} · 장비 ${o.devices.length}`)}
 $('#fileIn').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>chooseImport(JSON.parse(t))).catch(err=>pop('불러오기 실패: '+err.message)).finally(()=>e.target.value='')});
+$('#xlsIn').addEventListener('change',e=>{const f=e.target.files[0];if(f)importExcel(f).catch(err=>pop('엑셀 가져오기 실패: '+err.message)).finally(()=>e.target.value='')});
 const empty=()=>({v:2,meta:{project:'',sample:false},racks:[],devices:[],links:[],deleted:[]});
 
 /* ---------- 이벤트 ---------- */
@@ -1038,6 +1151,8 @@ const acts={
   reset:b=>twoTap(b,()=>{S=empty();save();sel='';render();toast('모두 지웠습니다')},'정말 전체 삭제'),
   exportJson:()=>saveFile(fileName(),JSON.stringify(exportObj(),null,1),'application/json'),
   shareJson,qrSend:openQrSend,qrRecv:openQrRecv,
+  xlsTpl:()=>exportExcel(false),xlsOut:()=>exportExcel(true),xlsIn:()=>$('#xlsIn').click(),
+  xlsGo:()=>{if(!XI)return;const inc=XI;XI=null;closeSheet();if(S.meta.sample){S=empty();IX=null}openMerge(inc,{trust:true})},
   qrSpeed:b=>{if(!QS)return;QS.ms=+b.dataset.v;SI.querySelectorAll('[data-act=qrSpeed]').forEach(x=>x.setAttribute('aria-pressed',x===b));$('#qrspd').textContent=`속도: ${b.textContent} (${(QS.ms/1000).toFixed(2).replace(/0$/,'')}초마다 한 장)`},qrPause:b=>{if(QS){QS.paused=!QS.paused;b.textContent=QS.paused?'다시 재생':'일시정지';b.setAttribute('aria-pressed',QS.paused);if(QS.paused)$('#qrspd').textContent='일시정지 중 — 지금 보이는 한 장만 표시'; else SI.querySelector('[data-act=qrSpeed][aria-pressed=true]')?.click()}},
   applyMerge:()=>{if(!MP)return;MP.conf.forEach((c,i)=>{const r=SI.querySelector(`[name=mc${i}]:checked`);if(r)c.pick=r.value});const P=MP;MP=null;closeSheet();applyMerge(P)},
   saveWorker:()=>{const v=$('#wname').value.trim();worker=v;try{localStorage.setItem('rackmap.worker',v)}catch(e){}toast(v?`작업자: ${v}`:'작업자 이름을 지웠습니다');render()},
