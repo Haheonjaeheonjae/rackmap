@@ -459,7 +459,7 @@ function applySearch(){
 
 /* ---------- 시트: 랙 ---------- */
 function openSheet(html){$('#sheetIn').innerHTML=html;$('#sheet').hidden=false;document.body.style.overflow='hidden';$('#sheetIn').scrollTop=0}
-function closeSheet(){stopQrSend();if(QR&&!QR.done)stopQrRecv();$('#sheet').hidden=true;document.body.style.overflow='';editDev=null}
+function closeSheet(){stopQrSend();if(QR&&!QR.done)stopQrRecv();const v=$('#qrv');if(v){try{v.srcObject=null}catch(e){}v.remove()}$('#sheet').hidden=true;document.body.style.overflow='';editDev=null}
 function openRack(id){
   const r=id?rack(id):{id:'',name:'',loc:'',h:42,note:''};
   if(!id&&curRack)r.loc=rack(curRack)?.loc||'';
@@ -795,7 +795,7 @@ function openPdf(pre){
   </div>
   <p class="note" id="pest"></p>
   <div class="row"><button class="btn ghost" data-act="close">취소</button><button class="btn" data-act="makePdf">PDF 만들기</button></div>`);
-  const upd=()=>{const o=pdfOpts();$('#pest').textContent=o.racks.length?`${o.title} · 랙 ${o.racks.length}개 · 장비 ${o.seed.size}대 · 약 ${o.est}쪽${o.est>80?' — 쪽수가 많아 폰에서는 오래 걸리거나 실패할 수 있습니다.':''}`:(o.err||'범위를 입력하세요.')};
+  const upd=()=>{const o=pdfOpts();$('#pest').textContent=o.racks.length?`${o.err?'⚠ '+o.err+' (제외하고 만듦) · ':''}${o.title} · 랙 ${o.racks.length}개 · 장비 ${o.seed.size}대 · 약 ${o.est}쪽${o.est>80?' — 쪽수가 많아 폰에서는 오래 걸리거나 실패할 수 있습니다.':''}`:(o.err||'범위를 입력하세요.')};
   SI.querySelectorAll('input,select').forEach(el=>{el.addEventListener('change',upd);el.addEventListener('input',upd)});
   [['pid','id'],['prk','rack'],['pg','grp']].forEach(([i,v])=>$('#'+i).addEventListener('focus',()=>{SI.querySelector(`[name=ps][value=${v}]`).checked=true;upd()}));
   $('#pid').addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase();$('#pidList').innerHTML=q?[...ix().NM.values()].filter(x=>x.name.toLowerCase().includes(q)).slice(0,30).map(x=>`<option value="${esc(x.name)}">`).join(''):''});
@@ -883,7 +883,7 @@ function planMerge(inc){
   const P={addR:[],updR:[],addD:[],updD:[],delD:[],delR:[],conf:[],rmap:{},inc};
   const T=new Map();[...(S.deleted||[]),...inc.deleted].forEach(t=>{const k=t.t+':'+t.id;if(!T.has(k)||T.get(k).at<t.at)T.set(k,t)});
   inc.racks.forEach(r=>{const l=rack(r.id)||rackByName(r.name);
-    if(l){P.rmap[r.id]=l.id;if((r.mt||0)>(l.mt||0)&&(r.loc!==l.loc||+r.h!==+l.h||r.note!==l.note))P.updR.push({l,r})}
+    if(l){P.rmap[r.id]=l.id;const nameOk=l.id===r.id&&r.name!==l.name&&!S.racks.some(x=>x.id!==l.id&&String(x.name).toLowerCase()===String(r.name).toLowerCase());if((r.mt||0)>(l.mt||0)&&(r.loc!==l.loc||+r.h!==+l.h||r.note!==l.note||nameOk))P.updR.push({l,r,nameOk})}
     else{const t=T.get('r:'+r.id);if(t&&t.at>=(r.mt||0))return;const dupName=P.addR.find(x=>x.name.toLowerCase()===String(r.name).toLowerCase());if(dupName){P.rmap[r.id]=dupName.id;return}P.addR.push(r);P.rmap[r.id]=r.id}});
   inc.deleted.filter(t=>t.t==='r').forEach(t=>{const l=rack(t.id);if(l&&t.at>(l.mt||0))P.delR.push(l)});
   const IL=id=>inc.links.filter(l=>l.ad===id),ML=id=>S.links.filter(l=>l.ad===id);
@@ -901,7 +901,7 @@ function planMerge(inc){
 }
 function applyMerge(P){
   P.addR.forEach(r=>S.racks.push(r));
-  P.updR.forEach(({l,r})=>Object.assign(l,{loc:r.loc,h:r.h,note:r.note,mt:r.mt,mb:r.mb}));
+  P.updR.forEach(({l,r,nameOk})=>Object.assign(l,{loc:r.loc,h:r.h,note:r.note,mt:r.mt,mb:r.mb},nameOk?{name:r.name}:{}));
   const put=(d,L)=>{S.devices=S.devices.filter(x=>x.id!==d.id);S.links=S.links.filter(l=>l.ad!==d.id);S.devices.push(d);L.forEach(l=>S.links.push({...l,ad:d.id}))};
   const drop=id=>{S.devices=S.devices.filter(x=>x.id!==id);S.links=S.links.filter(l=>l.ad!==id)};
   P.addD.forEach(x=>put(x.d,x.links));P.updD.forEach(x=>put(x.d,x.links));
@@ -1098,7 +1098,7 @@ $('#cq').addEventListener('input',()=>{cLimit=300;renderCables()});$('#ckind').a
 const topoRO=new ResizeObserver(()=>{if(view==='topo'&&!zoom)renderTopo()});topoRO.observe($('#topo'));
 
 document.addEventListener('toggle',e=>{const d=e.target;if(!d.classList||!d.classList.contains('grp'))return;const k=d.dataset.g;if(d.open){openG.add(k);const t=d.querySelector('.tiles');if(!t.children.length)t.innerHTML=groups().find(g=>g[0]===k)?.[1].map(tileHTML).join('')||''}else openG.delete(k);saveOpenG()},true);
-function go(v){view=v;['racks','topo','cables','data'].forEach(k=>{$('#v-'+k).hidden=k!==v;document.querySelector(`[data-nav="${k}"]`).setAttribute('aria-current',k===v?'page':'false')});render();window.scrollTo(0,0)}
+function go(v){view=v;['racks','topo','cables','data'].forEach(k=>{$('#v-'+k).hidden=k!==v;document.querySelector(`nav.tabs [data-nav="${k}"]`).setAttribute('aria-current',k===v?'page':'false')});render();window.scrollTo(0,0)}
 function render(){status();({racks:renderRacks,topo:renderTopo,cables:renderCables,data:renderData})[view]()}
 (async()=>{
   $('#v-racks').innerHTML='<p class="note">불러오는 중…</p>';
