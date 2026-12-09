@@ -120,6 +120,10 @@ label.f>span{display:block;margin-bottom:4px}
 .opt select,.opt input:not([type]){flex:1 1 100%}
 .loose{margin-top:10px}
 .unkc{font-style:normal;color:var(--amb)}
+.rk .dev{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.rk .dev.lifting{opacity:.3;outline:2px dashed var(--sky)}
+.unzone{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:55;border:2px dashed #ffb84d;background:#3a2a0ef2;color:#ffe2b0;border-radius:12px;padding:16px;text-align:center;font-weight:700}
+.unzone.on{background:#6b4a10;border-style:solid}
 .unkpos .chip{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 body.dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .dragghost{position:fixed;z-index:60;pointer-events:none;transform:translate(-50%,-140%);background:var(--sky);color:#04213d;border-radius:999px;padding:8px 14px;font-weight:700;font-size:14px;box-shadow:0 8px 20px #000a;white-space:nowrap}
@@ -433,10 +437,10 @@ function renderRackDetail(){
   <section class="rack one"><header><div><h3>랙 ${esc(r.name)}</h3><p>${esc(grpKey(r))} · ${i+1}/${sib.length}${ord.length>sib.length?` (전체 ${oi+1}/${ord.length})`:''} · ${nf(ds.filter(placed).reduce((a,d)=>a+d.size,0))}/${H}U${ds.some(d=>!placed(d))?` · 위치 미확인 ${ds.filter(d=>!placed(d)).length}`:''} · ${ds.length}대</p></div></header>
   <div class="bar"><button class="btn ghost sm" data-act="rackTopo" data-id="${r.id}">구성도 보기</button><button class="btn sm" data-act="pdfFor" data-t="rack" data-v="${r.id}">PDF</button><button class="btn ghost sm" data-rack="${r.id}">랙 편집</button></div>
   ${rackHTML(r)}</section>
-  <p class="note" style="text-align:center">장비를 누르면 수정 · 빈 U를 누르면 추가 · 좌우로 밀면 옆 랙</p>`;
+  <p class="note" style="text-align:center">장비를 누르면 수정 · 꾹 눌러 끌면 위치 이동 · 빈 U를 누르면 추가 · 좌우로 밀면 옆 랙</p>`;
   const el=$('.rack.one .rk');let sx=0,sy=0;
   el.addEventListener('touchstart',e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY},{passive:true});
-  el.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.abs(dx)>70&&Math.abs(dy)<50){const t=dx<0?nx:pv;if(t)openRackView(t.id,true)}},{passive:true});
+  el.addEventListener('touchend',e=>{if(noClick||DG)return;const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.abs(dx)>70&&Math.abs(dy)<50){const t=dx<0?nx:pv;if(t)openRackView(t.id,true)}},{passive:true});
 }
 function uplinkSummary(d){return S.links.filter(l=>l.ad===d.id).map(l=>{const i=linkInfo(l);return `${esc(l.ap||'포트 ?')} → ${i.b?esc(dname(i.b))+' <span class="note">'+esc(rack(i.b.rackId)?.name||'')+'</span>':esc(l.uip||'확인불가')} ${esc(l.up||'')}${i.kind==='cross'?' <span class="tag t-cross">다른 랙</span>':i.kind==='unk'?' <span class="tag t-unk">확인불가</span>':i.kind==='ext'?' <span class="tag t-ext">미등록</span>':''}`}).join('<br>')}
 function renderIdView(){
@@ -1282,7 +1286,7 @@ document.addEventListener('toggle',e=>{const d=e.target;if(!d.classList||!d.clas
 function applyEdit(d,ch){const L=S.links.filter(l=>l.ad===d.id),bf=Object.fromEntries(FK.map(k=>[k,fval(d,k,L)])),old=d.mt||0;Object.assign(d,ch);const now=Date.now();touch(d);d.ft=d.ft||Object.fromEntries(FK.map(k=>[k,old]));FK.forEach(k=>{if(fval(d,k,L)!==bf[k])d.ft[k]=now})}
 let DG=null,noClick=false;
 function dragTarget(x,y){
-  const el=document.elementFromPoint(x,y),rk=el&&el.closest('.rk[data-rid]');if(!rk)return null;
+  const el=document.elementFromPoint(x,y);if(el&&el.closest('.unzone'))return {unplace:true,ok:true};const rk=el&&el.closest('.rk[data-rid]');if(!rk)return null;
   const r=rack(rk.dataset.rid),H=+rk.dataset.h,d=DG.d,sz=+d.size||1,rc=rk.getBoundingClientRect(),idx=Math.floor((y-rc.top-2)/UH);
   let u=H-idx-Math.ceil(sz)+1;u=Math.max(1,Math.min(u,H-sz+1));
   const clash=devsIn(r.id).find(x=>x.id!==d.id&&overlap(u,sz,x.u,x.size)),ok=!clash&&u+sz-1<=H+1e-9;
@@ -1290,26 +1294,38 @@ function dragTarget(x,y){
 }
 function dragMove(x,y){
   DG.lx=x;DG.ly=y;DG.ghost.style.left=x+'px';DG.ghost.style.top=y+'px';
-  const t=dragTarget(x,y);DG.t=t;let m=document.querySelector('.dropmark');
-  if(!t){m&&m.remove();return}
+  const t=dragTarget(x,y);DG.t=t;let m=document.querySelector('.dropmark');const z=document.querySelector('.unzone');z&&z.classList.toggle('on',!!(t&&t.unplace));
+  if(!t||t.unplace){m&&m.remove();return}
   if(!m||m.parentNode!==t.rk){m&&m.remove();m=document.createElement('div');m.className='dropmark';t.rk.appendChild(m)}
   m.classList.toggle('bad',!t.ok);m.style.top=((t.H-(t.u+t.sz-1))*UH+2)+'px';m.style.height=(t.sz*UH-4)+'px';
   m.textContent=t.ok?`랙 ${t.r.name} · U${nf(t.u)}${t.sz>1?'–'+nf(t.u+t.sz-1):''}`:(t.clash?`${dname(t.clash)} ${(t.clash.ips||[])[0]||''} 와 겹침`:'랙 높이 초과');
 }
-function dragLoop(){if(!DG||!DG.on)return;const y=DG.ly,edge=80;if(y<edge)window.scrollBy(0,-Math.ceil((edge-y)/6));else if(y>innerHeight-edge-60)window.scrollBy(0,Math.ceil((y-(innerHeight-edge-60))/6));dragMove(DG.lx,DG.ly);DG.raf=requestAnimationFrame(dragLoop)}
+function dragLoop(){if(!DG||!DG.on)return;const y=DG.ly,edge=80;if(DG.t&&DG.t.unplace){}else if(y<edge)window.scrollBy(0,-Math.ceil((edge-y)/6));else if(y>innerHeight-edge-60)window.scrollBy(0,Math.ceil((y-(innerHeight-edge-60))/6));dragMove(DG.lx,DG.ly);DG.raf=requestAnimationFrame(dragLoop)}
 function dragEnd(apply){
-  cancelAnimationFrame(DG.raf);DG.ghost.remove();document.querySelector('.dropmark')?.remove();document.body.classList.remove('dragging');
+  cancelAnimationFrame(DG.raf);DG.ghost.remove();document.querySelector('.dropmark')?.remove();document.querySelector('.unzone')?.remove();DG.src&&DG.src.classList.remove('lifting');document.body.classList.remove('dragging');
   const t=DG.t,d=DG.d;DG=null;noClick=true;setTimeout(()=>noClick=false,80);
   if(!apply||!t)return;
+  if(t.unplace){if(placed(d)){applyEdit(d,{u:0});save();render();toast(`${dname(d)} → 위치 미확인으로 옮김`)}return}
+  if(t.ok&&t.r.id===d.rackId&&+t.u===+d.u)return;
   if(!t.ok){toast(t.clash?`${dname(t.clash)} (${(t.clash.ips||[])[0]||uTxt(t.clash)})와 위치가 겹쳐 놓을 수 없습니다`:`랙 ${t.r.name}은 ${t.H}U까지입니다`);return}
   applyEdit(d,{rackId:t.r.id,u:t.u});save();render();toast(`${dname(d)} → 랙 ${t.r.name} U${nf(t.u)}`);
 }
-document.addEventListener('pointerdown',e=>{const c=e.target.closest('.unkpos .chip[data-dev]');if(!c||e.button>0)return;DG={id:c.dataset.dev,d:dev(c.dataset.dev),x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,label:c.textContent.trim()}});
+function dragStart(){DG.on=true;document.body.classList.add('dragging');const g=document.createElement('div');g.className='dragghost';g.textContent=DG.label;document.body.appendChild(g);DG.ghost=g;
+  if(placed(DG.d)){DG.src&&DG.src.classList.add('lifting');const z=document.createElement('div');z.className='unzone';z.textContent='여기에 놓으면 위치 미확인으로';document.body.appendChild(z)}
+  try{navigator.vibrate&&navigator.vibrate(placed(DG.d)?25:12)}catch(_){}dragMove(DG.lx??DG.x,DG.ly??DG.y);DG.raf=requestAnimationFrame(dragLoop)}
+document.addEventListener('pointerdown',e=>{if(e.button>0)return;
+  const c=e.target.closest('.unkpos .chip[data-dev]');
+  if(c){DG={id:c.dataset.dev,d:dev(c.dataset.dev),x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,label:c.textContent.trim()};return}
+  const b=e.target.closest('.rk .dev[data-dev]');if(!b)return;const d=dev(b.dataset.dev);if(!d)return;
+  DG={id:d.id,d,x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,lp:true,src:b,label:[dname(d),(d.ips||[])[0]].filter(Boolean).join(' ')};
+  DG.timer=setTimeout(()=>{if(DG&&!DG.on&&DG.lp)dragStart()},420)});
+document.addEventListener('touchmove',e=>{if(DG&&DG.on)e.preventDefault()},{passive:false});
+document.addEventListener('contextmenu',e=>{if(DG||e.target.closest('.rk .dev'))e.preventDefault()});
 document.addEventListener('pointermove',e=>{if(!DG||e.pointerId!==DG.pid)return;
-  if(!DG.on){if(Math.hypot(e.clientX-DG.x,e.clientY-DG.y)<8)return;DG.on=true;document.body.classList.add('dragging');const g=document.createElement('div');g.className='dragghost';g.textContent=DG.label;document.body.appendChild(g);DG.ghost=g;try{navigator.vibrate&&navigator.vibrate(12)}catch(_){}DG.raf=requestAnimationFrame(dragLoop)}
+  if(!DG.on){if(Math.hypot(e.clientX-DG.x,e.clientY-DG.y)<8)return;if(DG.lp){clearTimeout(DG.timer);DG=null;return}DG.lx=e.clientX;DG.ly=e.clientY;dragStart()}
   e.preventDefault();dragMove(e.clientX,e.clientY)},{passive:false});
-document.addEventListener('pointerup',e=>{if(!DG||e.pointerId!==DG.pid)return;if(DG.on)dragEnd(true);else DG=null});
-document.addEventListener('pointercancel',e=>{if(!DG)return;if(DG.on)dragEnd(false);else DG=null});
+document.addEventListener('pointerup',e=>{if(!DG||e.pointerId!==DG.pid)return;clearTimeout(DG.timer);if(DG.on)dragEnd(true);else DG=null});
+document.addEventListener('pointercancel',e=>{if(!DG)return;clearTimeout(DG.timer);if(DG.on)dragEnd(false);else DG=null});
 document.addEventListener('click',e=>{if(noClick){e.preventDefault();e.stopPropagation()}},true);
 function go(v){view=v;['racks','topo','cables','data'].forEach(k=>{$('#v-'+k).hidden=k!==v;document.querySelector(`nav.tabs [data-nav="${k}"]`).setAttribute('aria-current',k===v?'page':'false')});render();window.scrollTo(0,0)}
 function render(){status();({racks:renderRacks,topo:renderTopo,cables:renderCables,data:renderData})[view]()}
