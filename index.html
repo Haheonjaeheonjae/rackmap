@@ -80,6 +80,9 @@ label.f>span{display:block;margin-bottom:4px}
 .slot{position:absolute;left:30px;right:6px;top:2px;bottom:2px;border:1px dashed transparent;background:none;border-radius:4px;color:transparent;cursor:pointer;font-size:14px}
 .slot:hover,.slot:focus-visible{border-color:var(--ln);color:var(--mut)}
 .dev{position:absolute;left:30px;right:6px;border:0;border-left:5px solid var(--c);border-radius:5px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 30%,#0f3054),#123a62);text-align:left;padding:0 8px;display:flex;align-items:center;gap:8px;overflow:hidden;cursor:pointer;box-shadow:0 1px 0 #ffffff1a inset,0 2px 4px #0006}
+.dev .hd{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto;max-width:62%}
+.dev.tall .hd{max-width:100%}
+.dev s{text-decoration:none;flex:none;max-width:6.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:700;line-height:16px;padding:0 5px;border-radius:4px;background:var(--c);color:#06192c}
 .dev b{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
 .dev i{font-style:normal;font-size:12.5px;color:#d6e7f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1 1 0;font-variant-numeric:tabular-nums}
 .dev em{font-style:normal;font-size:11px;background:var(--grn);color:#062b18;border-radius:4px;padding:0 5px;flex:none}
@@ -273,6 +276,8 @@ td.mono{font-variant-numeric:tabular-nums;white-space:nowrap}
 {
 const $=s=>document.querySelector(s);
 const KEY='rackmap.v1', UH=28;
+const TSHORT={router:'라우터',lb:'L4',patch:'패치'},TABBR={server:'SVR',storage:'STG',switch:'SW',router:'RT',firewall:'FW',waf:'WAF',lb:'L4',patch:'PP'};
+const tshort=d=>d.type==='other'?tlabel(d):(TSHORT[d.type]||tlabel(d)),tabbr=d=>TABBR[d.type]||tlabel(d);
 const TYPES={server:['서버','#8fd3ff'],storage:['스토리지','#ffc857'],switch:['스위치','#ff5c8a'],router:['라우터/L3','#ff9ec0'],firewall:['방화벽','#ff9f6b'],waf:['웹방화벽','#ffb38a'],lb:['L4/로드밸런서','#f7a8ff'],patch:['패치패널','#9aa7b8'],other:['기타','#b9a5ff']};
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,10);
@@ -389,7 +394,7 @@ function rackHTML(r,hl){
   for(let u=H;u>=1;u--)rows+=`<div class="u" style="top:${(H-u)*UH}px"><span>${u}</span>${occ.has(u)?'':`<button class="slot" data-add="${r.id}" data-u="${u}" aria-label="${esc(r.name)} ${u}U에 장비 추가">+ 추가</button>`}</div>`;
   const unk=ds.filter(d=>!placed(d));
   const blocks=ds.filter(placed).map(d=>{const top=(H-(d.u+d.size-1))*UH,mine=hl&&hl.has(d.id),dim=hl&&!mine;
-    return `<button class="dev${d.size>1?' tall':''}${mine?' mine':''}${dim?' dim':''}" data-dim="${dim?1:0}" data-dev="${d.id}" style="top:${top+2}px;height:${Math.max(10,d.size*UH-4)}px;--c:${tcolor(d)}"><b>${esc(dname(d))}</b><i>${esc(ipsTxt(d)||'IP 없음')}</i>${d.checked?'<em>확인</em>':''}</button>`}).join('');
+    return `<button class="dev${d.size>1?' tall':''}${mine?' mine':''}${dim?' dim':''}" data-dim="${dim?1:0}" data-dev="${d.id}" style="top:${top+2}px;height:${Math.max(10,d.size*UH-4)}px;--c:${tcolor(d)}"><span class="hd"><s>${esc(tshort(d))}</s><b>${esc(dname(d))}</b></span><i>${esc(ipsTxt(d)||'IP 없음')}</i>${d.checked?'<em>확인</em>':''}</button>`}).join('');
   return `<div class="rk" data-rid="${r.id}" data-h="${H}" style="height:${H*UH+4}px">${rows}${blocks}</div>${unk.length?`<div class="unkpos"><b>위치 미확인 ${unk.length}대</b> <span class="note">끌어서 랙 칸에 놓기 · 눌러서 직접 입력</span><div class="chips">${unk.map(d=>`<button class="chip${hl&&!hl.has(d.id)?' dimc':''}" data-dev="${d.id}">${esc(dname(d))} <span class="note">${esc([(d.ips||[])[0],d.model].filter(Boolean).join(' · '))}</span></button>`).join('')}</div></div>`:''}`;
 }
 function strip(r){const H=+r.h||42,st=[];devsIn(r.id).filter(placed).slice().sort((a,b)=>a.u-b.u).forEach(d=>{const a=((d.u-1)/H*100).toFixed(2),b=((d.u-1+d.size)/H*100).toFixed(2),c=tcolor(d);st.push(`transparent ${a}%`,`${c} ${a}%`,`${c} ${b}%`,`transparent ${b}%`)});return st.length?`linear-gradient(to top,${st.join(',')})`:'none'}
@@ -741,9 +746,9 @@ function drawRack(r,x,y,w,uh,hl){
   for(let u=1;u<=H;u++){const yy=y+(H-u)*uh;b+=`<path d="M${x} ${yy}H${x+w}" stroke="#e2e9f1" stroke-width=".6"/><text x="${x-4}" y="${yy+uh*.7}" font-size="${Math.min(9,uh*.6)}" fill="#7a8794" text-anchor="end">${u}</text>`}
   ds.filter(placed).forEach(d=>{const yy=y+(H-(d.u+d.size-1))*uh,hh=d.size*uh,c=tcolor(d),fs=Math.min(11,uh*.66),mine=hl&&hl.has(d.id),op=hl&&!mine?' opacity=".3"':'';
     b+=`<g${op}><rect x="${x+2}" y="${yy+1}" width="${w-4}" height="${hh-2}" rx="2" fill="${c}" fill-opacity="${mine?.5:.28}" stroke="${mine?'#0a2540':c}" stroke-width="${mine?1.6:1}"/><rect x="${x+2}" y="${yy+1}" width="4" height="${hh-2}" fill="${c}"/>`;
-    const nm=dname(d),ip=ipsTxt(d);
-    if(d.size<1.5){const by=yy+hh/2+fs*.36,ipf=fs*.9,nmax=w*.46,nw=Math.min(tw(nm,fs)*1.12+12,nmax+12);b+=`<text x="${x+10}" y="${by}" font-size="${fs}" font-weight="700" fill="#0a2540">${esc(fit(nm,fs*1.12,nmax))}</text><text x="${x+w-(d.checked?16:6)}" y="${by}" font-size="${ipf}" fill="#24405c" text-anchor="end">${esc(fit(ip,ipf,w-nw-(d.checked?26:16)))}</text>`}
-    else b+=`<text x="${x+10}" y="${yy+hh/2-2}" font-size="${fs+1}" font-weight="700" fill="#0a2540">${esc(fit(nm,fs+1,w-20))}</text><text x="${x+10}" y="${yy+hh/2+fs}" font-size="${fs*.92}" fill="#24405c">${esc(fit(ip,fs*.92,w-20))}</text>`;
+    const nm=dname(d),ip=ipsTxt(d),tl=fit(w<200?tabbr(d):tshort(d),fs*.8,w*.22),tf=fs*.8,tW=tw(tl,tf)*1.05+5,typ=(tx,ty)=>`<text x="${tx}" y="${ty}" font-size="${tf}" font-weight="700" fill="#4a6280">${esc(tl)}</text>`;
+    if(d.size<1.5){const by=yy+hh/2+fs*.36,ipf=fs*.9,nmax=Math.max(24,w*.5-tW),nw=tW+Math.min(tw(nm,fs)*1.12+12,nmax+12);b+=typ(x+10,by)+`<text x="${x+10+tW}" y="${by}" font-size="${fs}" font-weight="700" fill="#0a2540">${esc(fit(nm,fs*1.12,nmax))}</text><text x="${x+w-(d.checked?16:6)}" y="${by}" font-size="${ipf}" fill="#24405c" text-anchor="end">${esc(fit(ip,ipf,w-nw-(d.checked?26:16)))}</text>`}
+    else b+=typ(x+10,yy+hh/2-2)+`<text x="${x+10+tW}" y="${yy+hh/2-2}" font-size="${fs+1}" font-weight="700" fill="#0a2540">${esc(fit(nm,fs+1,w-20-tW))}</text><text x="${x+10}" y="${yy+hh/2+fs}" font-size="${fs*.92}" fill="#24405c">${esc(fit(ip,fs*.92,w-20))}</text>`;
     if(d.checked)b+=`<text x="${x+w-5}" y="${d.size<1.5?yy+hh/2+fs*.36:yy+fs+1}" font-size="${fs*.8}" fill="#1a7f4b" text-anchor="end">✔</text>`;
     b+='</g>'});
   b+=`<text x="${x}" y="${y+H*uh+18}" font-size="11" fill="#4a6280">${ds.length}대 · ${nf(ds.filter(placed).reduce((s,d)=>s+d.size,0))}/${H}U 사용</text>`;
@@ -1038,7 +1043,7 @@ function ingest(t){
   return true;
 }
 function stopQrRecv(){if(!QR)return;try{QR.stream&&QR.stream.getTracks().forEach(t=>t.stop())}catch(e){}if(QR.done){QR.stream=null}else QR=null}
-window.__rmTest={buildFrames,ingest:t=>{if(!QR)QR={parts:new Map(),sid:'',n:0,f:'',done:false};return ingest(t)},planMerge,exportObj};
+window.__rmTest={drawRack,rack0:()=>S.racks[0],buildFrames,ingest:t=>{if(!QR)QR={parts:new Map(),sid:'',n:0,f:'',done:false};return ingest(t)},planMerge,exportObj};
 /* ---------- 엑셀 ---------- */
 const XH={dev:['랙 번호*','위치(U)*','크기(U)','아이디*','종류','기타 종류','모델','IP (여러 개는 쉼표)','이전 후 위치','실사 확인 (O)','메모'],
   nic:['랙 번호*','위치(U)*','아이디','서버 NIC 포트','업링크 장비 IP','업링크 포트','확인불가 (O)'],
@@ -1287,8 +1292,8 @@ function applyEdit(d,ch){const L=S.links.filter(l=>l.ad===d.id),bf=Object.fromEn
 let DG=null,noClick=false;
 function dragTarget(x,y){
   const el=document.elementFromPoint(x,y);if(el&&el.closest('.unzone'))return {unplace:true,ok:true};const rk=el&&el.closest('.rk[data-rid]');if(!rk)return null;
-  const r=rack(rk.dataset.rid),H=+rk.dataset.h,d=DG.d,sz=+d.size||1,rc=rk.getBoundingClientRect(),idx=Math.floor((y-rc.top-2)/UH);
-  let u=H-idx-Math.ceil(sz)+1;u=Math.max(1,Math.min(u,H-sz+1));
+  const r=rack(rk.dataset.rid),H=+rk.dataset.h,d=DG.d,sz=+d.size||1,rc=rk.getBoundingClientRect(),c=H-(y-rc.top-2)/UH;
+  let u=Math.round((c-sz/2+1)*2)/2;u=Math.max(1,Math.min(u,H-sz+1));
   const clash=devsIn(r.id).find(x=>x.id!==d.id&&overlap(u,sz,x.u,x.size)),ok=!clash&&u+sz-1<=H+1e-9;
   return {rk,r,u,sz,H,ok,clash};
 }
