@@ -420,16 +420,17 @@ function renderRackList(){
    :`<div class="empty">아직 랙이 없습니다.<br><br><button class="btn" data-act="newRack">첫 랙 추가</button></div>`}
   ${loose.length?`<div class="loose"><h3>랙 미배치 장비 ${loose.length}대</h3><div class="chips">${loose.slice(0,200).map(d=>`<button class="chip" data-dev="${d.id}">${esc(dname(d))}</button>`).join('')}${loose.length>200?`<span class="note">외 ${loose.length-200}대 (검색으로 찾기)</span>`:''}</div></div>`:''}`;
 }
-function siblings(r){const k=grpKey(r);return (groups().find(g=>g[0]===k)||[k,[r]])[1]}
+function siblings(r){const k=grpKey(r);return [...(groups().find(g=>g[0]===k)||[k,[r]])[1]].sort((a,b)=>natural(a.name,b.name))}
+function rackOrder(){return groups().flatMap(([k,rs])=>[...rs].sort((a,b)=>natural(a.name,b.name)))}
 function renderRackDetail(){
-  const r=rack(curRack),sib=siblings(r),i=sib.indexOf(r),pv=sib[i-1],nx=sib[i+1],ds=devsIn(r.id),H=+r.h||42;
+  const r=rack(curRack),sib=siblings(r),i=sib.indexOf(r),ord=rackOrder(),oi=ord.indexOf(r),pv=ord[oi-1],nx=ord[oi+1],ds=devsIn(r.id),H=+r.h||42;
   $('#v-racks').innerHTML=topBar()+`
   <div class="rnav">
     <input id="rpick" class="grow" placeholder="랙 번호로 이동 (예: A01)" list="rpList" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="랙 번호로 이동"><datalist id="rpList"></datalist>
     <button class="btn ghost sm" data-open="${pv?pv.id:''}"${pv?'':' disabled'} aria-label="이전 랙">‹ ${pv?esc(pv.name):''}</button>
     <button class="btn ghost sm" data-open="${nx?nx.id:''}"${nx?'':' disabled'} aria-label="다음 랙">${nx?esc(nx.name):''} ›</button>
   </div>
-  <section class="rack one"><header><div><h3>랙 ${esc(r.name)}</h3><p>${esc(grpKey(r))} · ${i+1}/${sib.length} · ${nf(ds.filter(placed).reduce((a,d)=>a+d.size,0))}/${H}U${ds.some(d=>!placed(d))?` · 위치 미확인 ${ds.filter(d=>!placed(d)).length}`:''} · ${ds.length}대</p></div></header>
+  <section class="rack one"><header><div><h3>랙 ${esc(r.name)}</h3><p>${esc(grpKey(r))} · ${i+1}/${sib.length}${ord.length>sib.length?` (전체 ${oi+1}/${ord.length})`:''} · ${nf(ds.filter(placed).reduce((a,d)=>a+d.size,0))}/${H}U${ds.some(d=>!placed(d))?` · 위치 미확인 ${ds.filter(d=>!placed(d)).length}`:''} · ${ds.length}대</p></div></header>
   <div class="bar"><button class="btn ghost sm" data-act="rackTopo" data-id="${r.id}">구성도 보기</button><button class="btn sm" data-act="pdfFor" data-t="rack" data-v="${r.id}">PDF</button><button class="btn ghost sm" data-rack="${r.id}">랙 편집</button></div>
   ${rackHTML(r)}</section>
   <p class="note" style="text-align:center">장비를 누르면 수정 · 빈 U를 누르면 추가 · 좌우로 밀면 옆 랙</p>`;
