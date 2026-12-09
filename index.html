@@ -133,6 +133,7 @@ label.f>span{display:block;margin-bottom:4px}
 .seg2 .btn[data-act=qrPause][aria-pressed=true]{background:var(--amb);border-color:var(--amb)}
 .card.share{border-color:var(--sky)}
 .mconf{border:1px solid var(--ln);border-radius:12px;padding:8px 12px;margin-bottom:8px;background:#0c2a4a}
+.dtab td.win{color:#fff;font-weight:700}.dtab td.win::before{content:'✓ ';color:var(--grn)}
 .dtab{font-size:12.5px;margin:4px 0 2px}.dtab th{position:static;background:none;color:var(--mut);padding:3px 6px}.dtab td{padding:3px 6px;word-break:break-all}
 .mhead{font-size:13px;color:var(--amb);font-weight:600;margin-bottom:2px}
 .mconf .opt{align-items:flex-start}
@@ -196,8 +197,8 @@ td.mono{font-variant-numeric:tabular-nums;white-space:nowrap}
 .pop-in h3{margin:0 0 8px;font-size:18px}
 .pop-in p{margin:0 0 16px;white-space:pre-line;font-size:15px}
 .pop-in .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
-.pop-in .btn.ghost{color:#0a2540;border-color:#b8c7d8}
 .pop-in .btn{background:#0a2540;color:#fff}
+.pop-in .btn.ghost{background:#fff;color:#0a2540;border:1px solid #b8c7d8}
 .toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#e9f6ff;color:#04213d;border-radius:10px;padding:10px 16px;font-size:14px;z-index:30;box-shadow:0 6px 20px #0008;max-width:90vw}
 .toast[hidden]{display:none}
 @media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}header.top .proj{display:none}
@@ -599,12 +600,13 @@ async function saveDev(){
     if(clash){err.textContent=`${uTxt(clash)}에 ${dname(clash)}이(가) 있어 겹칩니다.`;return}}
   if(newRack){touch(newRack);S.racks.push(newRack);S.racks.sort((a,b)=>natural(a.name,b.name))}
   if(rackId){S.meta.lastRack=rackId;if(rview==='one')curRack=rackId}
-  const isNew=!editDev.id,id=editDev.id||uid(),d=isNew?{id}:dev(id);
-  Object.assign(d,{name,type:$('#d_type').value,typeEtc:$('#d_type').value==='other'?v('etc'):'',rackId,u:u||1,size,model:v('model'),ips,dest:v('dest'),note:$('#d_note').value,checked:$('#d_ok').checked});touch(d);
+  const isNew=!editDev.id,id=editDev.id||uid(),d=isNew?{id}:dev(id),before=isNew?'':cKey(d,S.links.filter(l=>l.ad===id)),bf=isNew?null:Object.fromEntries(FK.map(k=>[k,fval(d,k,S.links.filter(l=>l.ad===id))])),oldMt=isNew?0:(d.mt||0);
+  Object.assign(d,{name,type:$('#d_type').value,typeEtc:$('#d_type').value==='other'?v('etc'):'',rackId,u:u||1,size,model:v('model'),ips,dest:v('dest'),note:$('#d_note').value,checked:$('#d_ok').checked});
   if(isNew)S.devices.push(d);pushHist('id',name);pushHist('model',d.model);if(rackName)pushHist('rack',r?r.name:rackName);pushHist('dest',d.dest);ips.forEach(ip=>pushHist('ipp',ipPre(ip)));
   S.links=S.links.filter(l=>l.ad!==id);
   editRows.filter(r=>r.ap||r.uip||r.up||r.unk).forEach(r=>S.links.push({id:r.id||uid(),ad:id,ap:r.ap.trim(),uip:r.uip.trim(),up:r.up.trim(),unk:!!r.unk}));
   editRows.forEach(r=>pushHist('upp',ipPre(r.uip)));
+  {const L=S.links.filter(l=>l.ad===id),now=Date.now();if(isNew||cKey(d,L)!==before){touch(d);d.ft=d.ft||Object.fromEntries(FK.map(k=>[k,oldMt]));FK.forEach(k=>{if(isNew||fval(d,k,L)!==bf[k])d.ft[k]=now})}}
   save();closeSheet();render();toast(isNew?'장비를 추가했습니다':'저장했습니다');
 }
 
@@ -871,6 +873,10 @@ async function saveFile(name,data,mime){
 }
 const csv=rows=>'﻿'+rows.map(r=>r.map(v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\r\n');
 /* ---------- 합치기 ---------- */
+const FK=['name','type','typeEtc','rackId','u','size','model','ips','dest','note','checked','ports'];
+const portsOf=L=>L.map(l=>[l.ap,l.uip,l.up,!!l.unk].join('|')).sort().join('\n');
+const fval=(d,k,L)=>k==='ports'?portsOf(L):k==='ips'?(d.ips||[]).join(','):k==='u'||k==='size'?String(+d[k]):k==='checked'?String(!!d.checked):String(d[k]??'');
+const fTime=(d,k)=>d.ft?(d.ft[k]||0):(d.mt||0);
 const cKey=(d,L)=>JSON.stringify([d.name,d.type,d.typeEtc,d.rackId,+d.u,+d.size,d.model,d.ips,d.dest,d.note,!!d.checked,L.map(l=>[l.ap,l.uip,l.up,!!l.unk].join('|')).sort()]);
 function planMerge(inc){
   inc=migrate(JSON.parse(JSON.stringify(inc)));
@@ -883,15 +889,14 @@ function planMerge(inc){
   const IL=id=>inc.links.filter(l=>l.ad===id),ML=id=>S.links.filter(l=>l.ad===id);
   inc.devices.forEach(d0=>{const d={...d0,rackId:d0.rackId?(P.rmap[d0.rackId]||''):''},L=IL(d0.id),loc=dev(d.id);
     if(loc){if(cKey(loc,ML(loc.id))===cKey(d,L))return;const newer=(d.mt||0)>(loc.mt||0);
-      if(loc.mt&&d.mt&&(loc.mb||'')!==(d.mb||''))P.conf.push({kind:'edit',mine:loc,theirs:d,links:L,pick:newer?'t':'m'});
-      else if(newer)P.updD.push({d,links:L});return}
+      if(loc.mt&&d.mt&&(loc.mb||'')!==(d.mb||''))P.conf.push({kind:'edit',mine:loc,theirs:d,links:L,pick:'f'});
+      else{const r=fuse(loc,ML(loc.id),d,L);if(cKey(r.d,r.L)!==cKey(loc,ML(loc.id)))P.updD.push({d:r.d,links:r.L})}return}
     const t=T.get('d:'+d.id);if(t&&t.at>=(d.mt||0))return;
     const ov=d.rackId&&rack(d.rackId)?devsIn(d.rackId).find(x=>overlap(+d.u,+d.size,x.u,x.size)):null;
     if(ov){const same=String(ov.name).toLowerCase()===String(d.name).toLowerCase()&&+ov.u===+d.u;P.conf.push({kind:'dup',mine:ov,theirs:d,links:L,pick:same?'m':'b'})}
     else P.addD.push({d,links:L})});
   inc.deleted.filter(t=>t.t==='d').forEach(t=>{const l=dev(t.id);if(l&&t.at>(l.mt||0))P.delD.push(l)});
   P.tombs=[...T.values()].slice(-5000);
-  P.conf.forEach(c=>{if(c.kind==='edit'&&complementary(P,c))c.pick='f'});
   return P;
 }
 function applyMerge(P){
@@ -915,11 +920,14 @@ const rackNameOf=(P,rid)=>rack(rid)?.name||P.addR.find(r=>r.id===rid)?.name||'�
 function devLine(P,d,L){const rn=rackNameOf(P,d.rackId);return `<b>${esc(dname(d))}</b> · ${esc(rn)} U${esc(nf(d.u))}${d.size!==1?` (${esc(nf(d.size))}U)`:''} · ${esc((d.ips||[]).join(', ')||'IP 없음')}<br><span class="note">포트 ${L.length}개 · ${d.mt?esc(d.mb||'')+' · '+fmtT(d.mt):'수정 기록 없음'}</span>`}
 function diffs(P,a,aL,b,bL){const F=[['아이디',d=>d.name],['종류',d=>tlabel(d)],['랙',d=>rackNameOf(P,d.rackId)],['위치(U)',d=>nf(d.u)],['크기(U)',d=>nf(d.size)],['모델',d=>d.model],['IP',d=>(d.ips||[]).join(', ')],['이전 후 위치',d=>d.dest],['메모',d=>d.note],['실사 확인',d=>d.checked?'확인':'미확인'],['포트',(d,L)=>L.map(l=>`${l.ap||'?'}→${l.uip||(l.unk?'확인불가':'')} ${l.up||''}`).sort().join(', ')]];
   return F.map(([k,f])=>[k,String(f(a,aL)||''),String(f(b,bL)||'')]).filter(([,x,y])=>x!==y)}
-function fuse(m,mL,t,tL){const tn=(t.mt||0)>(m.mt||0),N=tn?t:m,O=tn?m:t,d={...N};
-  ['model','dest','note','typeEtc'].forEach(k=>{if(!String(N[k]||'').trim()&&String(O[k]||'').trim())d[k]=O[k]});
-  if(!(N.ips||[]).length&&(O.ips||[]).length)d.ips=O.ips;d.checked=!!(m.checked||t.checked);
-  const NL=tn?tL:mL,OL=tn?mL:tL;return {d:{...d,mt:Math.max(m.mt||0,t.mt||0)},L:NL.length?NL:OL}}
+function fuse(m,mL,t,tL){const d={...m},ft={...(m.ft||{})},pick={};let L=mL;
+  FK.forEach(k=>{const tm=fTime(m,k),tt=fTime(t,k);if(fval(m,k,mL)===fval(t,k,tL)){ft[k]=Math.max(tm,tt);return}
+    if(tt>tm){pick[k]='t';ft[k]=tt;if(k==='ports')L=tL;else d[k]=Array.isArray(t[k])?t[k].slice():t[k]}else{pick[k]='m';ft[k]=tm}});
+  return {d:{...d,ft,mt:Math.max(m.mt||0,t.mt||0),mb:(t.mt||0)>(m.mt||0)?t.mb:m.mb},L,pick}}
 const complementary=(P,c)=>diffs(P,c.mine,S.links.filter(l=>l.ad===c.mine.id),c.theirs,c.links).every(([k,a,b])=>!a||!b||k==='실사 확인');
+const DK={'아이디':'name','종류':'type','랙':'rackId','위치(U)':'u','크기(U)':'size','모델':'model','IP':'ips','이전 후 위치':'dest','메모':'note','실사 확인':'checked','포트':'ports'};
+function diffTable(P,x){const mL=S.links.filter(l=>l.ad===x.mine.id),r=fuse(x.mine,mL,x.theirs,x.links);
+  return `<table class="dtab"><tr><th>항목</th><th>이 폰</th><th>가져온 것</th></tr>${diffs(P,x.mine,mL,x.theirs,x.links).map(([k,a,b])=>{const w=r.pick[DK[k]]||'m',tm=fTime(x.mine,DK[k]),tt=fTime(x.theirs,DK[k]);return `<tr><td>${esc(k)}</td><td class="${w==='m'?'win':''}">${esc(a||'-')}<br><span class="note">${fmtT(tm)}</span></td><td class="${w==='t'?'win':''}">${esc(b||'-')}<br><span class="note">${fmtT(tt)}</span></td></tr>`}).join('')}</table><p class="note" style="margin:2px 0 4px">✓ 표시가 "칸별 최신 반영" 결과입니다 (칸마다 더 최근에 고친 값).</p>`}
 let MP=null;
 function openMerge(inc){
   MP=planMerge(inc);const P=MP,c=P.conf;
@@ -928,10 +936,10 @@ function openMerge(inc){
   <p class="note" style="margin-top:-6px">가져온 파일: ${esc(P.inc.meta?.from||'')} 랙 ${P.inc.racks.length} · 장비 ${P.inc.devices.length}</p>
   <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div><b>${P.addR.length}</b><span>새 랙</span></div><div><b>${P.addD.length}</b><span>새 장비</span></div><div><b>${P.updD.length+P.updR.length}</b><span>더 최근 수정 반영</span></div><div><b>${P.delD.length+P.delR.length}</b><span>삭제 반영</span></div><div><b style="color:${c.length?'var(--amb)':'inherit'}">${c.length}</b><span>확인 필요</span></div></div>
   ${nothing?'<p class="note">이미 같은 데이터입니다. 바뀔 내용이 없습니다.</p>':''}
-  ${c.length?`<div class="sec"><h3>확인 필요 ${c.length}건</h3><p class="note" style="margin:-4px 0 8px">서로 다른 칸을 고쳤으면 "두 수정 모두 반영", 같은 칸을 다르게 고쳤으면 더 최근 쪽이 기본입니다. 같은 자리 겹침은 자료를 잃지 않도록 "둘 다 유지"가 기본입니다.</p>${c.map((x,i)=>`<div class="mconf"><div class="mhead">${x.kind==='edit'?'같은 장비를 서로 다르게 수정':'같은 랙 · 같은 위치에 다른 장비'}</div>${x.kind==='edit'?`<table class="dtab"><tr><th>항목</th><th>이 폰</th><th>가져온 것</th></tr>${diffs(P,x.mine,S.links.filter(l=>l.ad===x.mine.id),x.theirs,x.links).map(([k,a,b])=>`<tr><td>${esc(k)}</td><td>${esc(a||'-')}</td><td>${esc(b||'-')}</td></tr>`).join('')}</table>`:''}
+  ${c.length?`<div class="sec"><h3>확인 필요 ${c.length}건</h3><p class="note" style="margin:-4px 0 8px">기본값은 "칸별 최신 반영"입니다. 같은 자리 겹침은 자료를 잃지 않도록 "둘 다 유지"가 기본입니다.</p>${c.map((x,i)=>`<div class="mconf"><div class="mhead">${x.kind==='edit'?'같은 장비를 서로 다르게 수정':'같은 랙 · 같은 위치에 다른 장비'}</div>${x.kind==='edit'?diffTable(P,x):''}
     <label class="opt"><input type="radio" name="mc${i}" value="m"${x.pick==='m'?' checked':''}> <span><span class="tag t-same">이 폰</span> ${devLine(P,x.mine,S.links.filter(l=>l.ad===x.mine.id))}</span></label>
     <label class="opt"><input type="radio" name="mc${i}" value="t"${x.pick==='t'?' checked':''}> <span><span class="tag t-cross">가져온 것</span> ${devLine(P,x.theirs,x.links)}</span></label>
-    ${x.kind==='edit'?`<label class="opt"><input type="radio" name="mc${i}" value="f"${x.pick==='f'?' checked':''}> <span>두 수정 모두 반영 <span class="note">(한쪽만 적은 칸은 그 값을 쓰고, 둘 다 다르게 적은 칸은 더 최근 값)</span></span></label>`:''}
+    ${x.kind==='edit'?`<label class="opt"><input type="radio" name="mc${i}" value="f"${x.pick==='f'?' checked':''}> <span>칸별 최신 반영 <span class="note">(칸마다 더 최근에 고친 값 — 서로 다른 칸을 고쳤으면 둘 다 살아남음)</span></span></label>`:''}
     ${x.kind==='dup'?`<label class="opt"><input type="radio" name="mc${i}" value="b"${x.pick==='b'?' checked':''}> <span>둘 다 유지 <span class="note">(가져온 장비는 미배치로 두고 메모에 원래 위치 기록)</span></span></label>`:''}</div>`).join('')}</div>`:''}
   <div class="row"><button class="btn ghost" data-act="close">취소</button>${nothing?'':'<button class="btn" data-act="applyMerge">합치기 적용</button>'}</div>`);
 }
