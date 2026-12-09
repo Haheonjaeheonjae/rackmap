@@ -123,7 +123,8 @@ label.f>span{display:block;margin-bottom:4px}
 .opt select,.opt input:not([type]){flex:1 1 100%}
 .loose{margin-top:10px}
 .unkc{font-style:normal;color:var(--amb)}
-.rk .dev{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.rk .dev{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+@media (hover:hover) and (pointer:fine){.rk .dev{cursor:grab}}
 .rk .dev.lifting{opacity:.3;outline:2px dashed var(--sky)}
 .unzone{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:55;border:2px dashed #ffb84d;background:#3a2a0ef2;color:#ffe2b0;border-radius:12px;padding:16px;text-align:center;font-weight:700}
 .unzone.on{background:#6b4a10;border-style:solid}
@@ -1321,17 +1322,19 @@ function dragStart(){DG.on=true;document.body.classList.add('dragging');const g=
   try{navigator.vibrate&&navigator.vibrate(placed(DG.d)?25:12)}catch(_){}dragMove(DG.lx??DG.x,DG.ly??DG.y);DG.raf=requestAnimationFrame(dragLoop)}
 document.addEventListener('pointerdown',e=>{if(e.button>0)return;
   const c=e.target.closest('.unkpos .chip[data-dev]');
-  if(c){DG={id:c.dataset.dev,d:dev(c.dataset.dev),x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,label:(d=>[tshort(d),dname(d),(d.ips||[])[0]].filter(Boolean).join(' '))(dev(c.dataset.dev))};return}
+  if(c){DG={touch:e.pointerType==='touch',id:c.dataset.dev,d:dev(c.dataset.dev),x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,label:(d=>[tshort(d),dname(d),(d.ips||[])[0]].filter(Boolean).join(' '))(dev(c.dataset.dev))};return}
   const b=e.target.closest('.rk .dev[data-dev]');if(!b)return;const d=dev(b.dataset.dev);if(!d)return;
-  DG={id:d.id,d,x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,lp:true,src:b,label:[tshort(d),dname(d),(d.ips||[])[0]].filter(Boolean).join(' ')};
-  DG.timer=setTimeout(()=>{if(DG&&!DG.on&&DG.lp)dragStart()},420)});
-document.addEventListener('touchmove',e=>{if(DG&&DG.on)e.preventDefault()},{passive:false});
+  DG={touch:e.pointerType==='touch',id:d.id,d,x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,lp:e.pointerType!=='mouse',src:b,label:[tshort(d),dname(d),(d.ips||[])[0]].filter(Boolean).join(' ')};
+  if(DG.lp)DG.timer=setTimeout(()=>{if(DG&&!DG.on&&DG.lp)dragStart()},420)});
+document.addEventListener('touchmove',e=>{if(!DG||!DG.on)return;e.preventDefault();const t=e.touches[0];if(t)dragMove(t.clientX,t.clientY)},{passive:false});
+document.addEventListener('touchend',e=>{if(DG&&DG.on&&DG.touch){const t=e.changedTouches[0];if(t)dragMove(t.clientX,t.clientY);dragEnd(true)}});
+document.addEventListener('touchcancel',()=>{if(DG&&DG.on&&DG.touch)dragEnd(false)});
 document.addEventListener('contextmenu',e=>{if(DG||e.target.closest('.rk .dev'))e.preventDefault()});
 document.addEventListener('pointermove',e=>{if(!DG||e.pointerId!==DG.pid)return;
   if(!DG.on){if(Math.hypot(e.clientX-DG.x,e.clientY-DG.y)<8)return;if(DG.lp){clearTimeout(DG.timer);DG=null;return}DG.lx=e.clientX;DG.ly=e.clientY;dragStart()}
   e.preventDefault();dragMove(e.clientX,e.clientY)},{passive:false});
-document.addEventListener('pointerup',e=>{if(!DG||e.pointerId!==DG.pid)return;clearTimeout(DG.timer);if(DG.on)dragEnd(true);else DG=null});
-document.addEventListener('pointercancel',e=>{if(!DG)return;clearTimeout(DG.timer);if(DG.on)dragEnd(false);else DG=null});
+document.addEventListener('pointerup',e=>{if(!DG||e.pointerId!==DG.pid)return;clearTimeout(DG.timer);if(DG.on){if(!DG.touch)dragEnd(true)}else DG=null});
+document.addEventListener('pointercancel',e=>{if(!DG)return;if(DG.on&&DG.touch)return;clearTimeout(DG.timer);if(DG.on)dragEnd(false);else DG=null});
 document.addEventListener('click',e=>{if(noClick){e.preventDefault();e.stopPropagation()}},true);
 function go(v){view=v;['racks','topo','cables','data'].forEach(k=>{$('#v-'+k).hidden=k!==v;document.querySelector(`nav.tabs [data-nav="${k}"]`).setAttribute('aria-current',k===v?'page':'false')});render();window.scrollTo(0,0)}
 function render(){status();({racks:renderRacks,topo:renderTopo,cables:renderCables,data:renderData})[view]()}
