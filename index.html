@@ -127,6 +127,7 @@ label.f>span{display:block;margin-bottom:4px}
 .rk .dev.lifting{opacity:.3;outline:2px dashed var(--sky)}
 .unzone{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:55;border:2px dashed #ffb84d;background:#3a2a0ef2;color:#ffe2b0;border-radius:12px;padding:16px;text-align:center;font-weight:700}
 .unzone.on{background:#6b4a10;border-style:solid}
+.unkpos .chip .ty{text-decoration:none;font-size:11px;font-weight:700;line-height:16px;padding:0 5px;border-radius:4px;background:var(--c);color:#06192c;margin-right:6px;display:inline-block;vertical-align:1px}
 .unkpos .chip{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 body.dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .dragghost{position:fixed;z-index:60;pointer-events:none;transform:translate(-50%,-140%);background:var(--sky);color:#04213d;border-radius:999px;padding:8px 14px;font-weight:700;font-size:14px;box-shadow:0 8px 20px #000a;white-space:nowrap}
@@ -395,7 +396,7 @@ function rackHTML(r,hl){
   const unk=ds.filter(d=>!placed(d));
   const blocks=ds.filter(placed).map(d=>{const top=(H-(d.u+d.size-1))*UH,mine=hl&&hl.has(d.id),dim=hl&&!mine;
     return `<button class="dev${d.size>1?' tall':''}${mine?' mine':''}${dim?' dim':''}" data-dim="${dim?1:0}" data-dev="${d.id}" style="top:${top+2}px;height:${Math.max(10,d.size*UH-4)}px;--c:${tcolor(d)}"><span class="hd"><s>${esc(tshort(d))}</s><b>${esc(dname(d))}</b></span><i>${esc(ipsTxt(d)||'IP 없음')}</i>${d.checked?'<em>확인</em>':''}</button>`}).join('');
-  return `<div class="rk" data-rid="${r.id}" data-h="${H}" style="height:${H*UH+4}px">${rows}${blocks}</div>${unk.length?`<div class="unkpos"><b>위치 미확인 ${unk.length}대</b> <span class="note">끌어서 랙 칸에 놓기 · 눌러서 직접 입력</span><div class="chips">${unk.map(d=>`<button class="chip${hl&&!hl.has(d.id)?' dimc':''}" data-dev="${d.id}">${esc(dname(d))} <span class="note">${esc([(d.ips||[])[0],d.model].filter(Boolean).join(' · '))}</span></button>`).join('')}</div></div>`:''}`;
+  return `<div class="rk" data-rid="${r.id}" data-h="${H}" style="height:${H*UH+4}px">${rows}${blocks}</div>${unk.length?`<div class="unkpos"><b>위치 미확인 ${unk.length}대</b> <span class="note">끌어서 랙 칸에 놓기 · 눌러서 직접 입력</span><div class="chips">${unk.map(d=>`<button class="chip${hl&&!hl.has(d.id)?' dimc':''}" data-dev="${d.id}" style="--c:${tcolor(d)}"><s class="ty">${esc(tshort(d))}</s>${esc(dname(d))} <span class="note">${esc([(d.ips||[])[0],d.model].filter(Boolean).join(' · '))}</span></button>`).join('')}</div></div>`:''}`;
 }
 function strip(r){const H=+r.h||42,st=[];devsIn(r.id).filter(placed).slice().sort((a,b)=>a.u-b.u).forEach(d=>{const a=((d.u-1)/H*100).toFixed(2),b=((d.u-1+d.size)/H*100).toFixed(2),c=tcolor(d);st.push(`transparent ${a}%`,`${c} ${a}%`,`${c} ${b}%`,`transparent ${b}%`)});return st.length?`linear-gradient(to top,${st.join(',')})`:'none'}
 function tileHTML(r){const ds=devsIn(r.id),H=+r.h||42,used=ds.filter(placed).reduce((a,d)=>a+d.size,0),ok=ds.filter(d=>d.checked).length;
@@ -1320,9 +1321,9 @@ function dragStart(){DG.on=true;document.body.classList.add('dragging');const g=
   try{navigator.vibrate&&navigator.vibrate(placed(DG.d)?25:12)}catch(_){}dragMove(DG.lx??DG.x,DG.ly??DG.y);DG.raf=requestAnimationFrame(dragLoop)}
 document.addEventListener('pointerdown',e=>{if(e.button>0)return;
   const c=e.target.closest('.unkpos .chip[data-dev]');
-  if(c){DG={id:c.dataset.dev,d:dev(c.dataset.dev),x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,label:c.textContent.trim()};return}
+  if(c){DG={id:c.dataset.dev,d:dev(c.dataset.dev),x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,label:(d=>[tshort(d),dname(d),(d.ips||[])[0]].filter(Boolean).join(' '))(dev(c.dataset.dev))};return}
   const b=e.target.closest('.rk .dev[data-dev]');if(!b)return;const d=dev(b.dataset.dev);if(!d)return;
-  DG={id:d.id,d,x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,lp:true,src:b,label:[dname(d),(d.ips||[])[0]].filter(Boolean).join(' ')};
+  DG={id:d.id,d,x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,lp:true,src:b,label:[tshort(d),dname(d),(d.ips||[])[0]].filter(Boolean).join(' ')};
   DG.timer=setTimeout(()=>{if(DG&&!DG.on&&DG.lp)dragStart()},420)});
 document.addEventListener('touchmove',e=>{if(DG&&DG.on)e.preventDefault()},{passive:false});
 document.addEventListener('contextmenu',e=>{if(DG||e.target.closest('.rk .dev'))e.preventDefault()});
