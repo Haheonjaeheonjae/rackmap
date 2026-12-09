@@ -907,8 +907,8 @@ function renderData(){
     <div class="card"><h3>개인정보 · 저장 위치</h3><p>입력한 랙·장비·IP 정보는 <b>이 폰 안에만</b> 저장되며, 앱은 외부 서버와 통신하지 않도록 차단되어 있습니다. 데이터가 폰 밖으로 나가는 경우는 직접 JSON·PDF·CSV 파일을 저장하거나 공유할 때뿐입니다.</p></div>
     <div class="card"><h3>백업 · 다른 기기로 옮기기</h3><p>데이터는 이 기기 안에만 저장됩니다(${(sz/1024).toFixed(1)} KB). 작업 후 JSON으로 백업하고, 다른 기기에서는 같은 앱에서 불러오세요.</p>
       <div class="bar"><button class="btn" data-act="exportJson">JSON 백업</button><button class="btn ghost" data-act="importJson">JSON 불러오기</button><button class="btn ghost" data-act="copyJson">복사</button></div></div>
-    <div class="card share"><h3>엑셀로 작성해서 가져오기</h3><p>PC 엑셀에서 양식에 맞춰 적거나, <b>시스템에서 추출한 CSV(IP · 랙이름 · 상위 네트워크 IP/PORT · 회원 아이디 …)</b>를 그대로 가져옵니다. 같은 랙 번호 + 위치(U)의 장비는 엑셀 내용으로 수정되고, 새 장비는 추가됩니다. 잘못된 줄은 몇 행인지 알려줍니다.</p>
-      <div class="bar"><button class="btn ghost" data-act="xlsTpl">빈 양식 받기</button><button class="btn ghost" data-act="xlsOut">현재 데이터를 엑셀로</button><button class="btn" data-act="xlsIn">엑셀 가져오기</button></div>
+    <div class="card share"><h3>엑셀 · 관리사이트 CSV 가져오기</h3><p>PC 엑셀에서 양식에 맞춰 적거나, <b>시스템에서 추출한 CSV(IP · 랙이름 · 상위 네트워크 IP/PORT · 회원 아이디 …)</b>나 <b>이전 정리표</b>를 그대로 가져옵니다. 같은 랙 번호 + 위치(U)의 장비는 엑셀 내용으로 수정되고, 새 장비는 추가됩니다. 잘못된 줄은 몇 행인지 알려줍니다.</p>
+      <div class="bar"><button class="btn ghost" data-act="xlsTpl">빈 양식 받기</button><button class="btn ghost" data-act="xlsOut">현재 데이터를 엑셀로</button><button class="btn" data-act="xlsIn">엑셀 · CSV 가져오기</button></div>
       <p class="note" style="margin:10px 0 0"><b>PC 파일을 폰으로:</b> ① PC의 랙맵에서 엑셀 가져오기 → QR로 보내기 → 폰에서 QR로 받기, 또는 ② 엑셀 파일을 USB · AirDrop · Quick Share로 폰에 옮긴 뒤 폰에서 엑셀 가져오기</p>
       <div class="bar" style="margin-top:8px"><button class="btn ghost sm" data-act="csvDev">장비 CSV</button><button class="btn ghost sm" data-act="csvLink">결선 CSV</button></div></div>
     <div class="card"><h3>붙여넣어 불러오기</h3><p>복사해 둔 JSON 텍스트로 불러옵니다. 현재 데이터는 대체됩니다.</p>
@@ -1192,6 +1192,51 @@ function importHW(all,fname){
   xlsReport(fname,inc,[[devs.length,'장비 줄'],[ups,'업링크'],[inc.racks.filter(r=>!rack(r.id)).length,'새 랙'],[devs.length-matched.size,'새 장비'],[matched.size,'기존 장비 (IP 일치)'],[errs.length,'오류 줄 (제외)',1]],errs,warns,
     '이 파일에는 랙 안 위치(U)와 서버 NIC 포트가 없습니다. 새 장비는 "위치 미확인"으로, 업링크는 서버 포트 없이 들어갑니다. 현장에서 U와 서버 포트만 채우면 됩니다.');
 }
+/* ---------- 이전 정리표 가져오기 ---------- */
+const nh=x=>String(x||'').replace(/\s/g,'');
+const isMove=hdr=>{const h=hdr.map(nh);return h.includes('ID')&&h.includes('IP')&&h.includes('현재랙위치')};
+function importMove(all,cnx,fname){
+  const hi=all.findIndex(isMove),hdr=all[hi].map(nh),C=k=>hdr.indexOf(nh(k)),g=(r,k)=>{const i=C(k);return i>=0?String(r[i]??'').trim():''};
+  const errs=[],warns=[],now=Date.now(),by=(worker||'이름 없음')+' (정리표)',E=(n,m)=>errs.push(`${n}행: ${m}`),W=(n,m)=>warns.push(`${n}행: ${m}`);
+  const racks=new Map(),rackFor=name=>{const k=name.toLowerCase();if(racks.has(k))return racks.get(k);const l=rackByName(name);const r=l?{...l}:{id:uid(),name,loc:name.includes('-')?name.slice(0,name.lastIndexOf('-')):'',h:42,note:'',mt:now,mb:by};racks.set(k,r);return r};
+  const ox=v=>/^(o|y|yes|예|있음|사용|ㅇ)$/i.test(v)?'O':/^(x|n|no|아니오|없음|미사용)$/i.test(v)?'X':v;
+  const rem=v=>/^(o|y|yes|가능|됨|ㅇ)$/i.test(v)?'가능':/^(x|n|no|불가|불가능|안됨)$/i.test(v)?'불가':v;
+  // 결선표: 장비 IP → 링크들
+  const CX=new Map();let cxN=0;
+  if(cnx){const ch=cnx.findIndex(r=>r.map(nh).includes('업링크IP'));if(ch>=0){const H=cnx[ch].map(nh),c=k=>H.indexOf(k);
+    cnx.slice(ch+1).forEach(r=>{const ip=String(r[c('IP')]||'').split(/[\s,;]+/).filter(Boolean)[0];if(!ip)return;const k=ipKey(ip),uip=String(r[c('업링크IP')]||'').trim(),dev_=String(r[c('업링크장비')]||'').trim();
+      const l={ap:String(r[c('서버포트')]||'').trim(),uip:isIP(uip)?uip:'',up:String(r[c('업링크포트')]||'').trim(),unk:dev_==='확인불가'};if(!l.ap&&!l.uip&&!l.up&&!l.unk)return;
+      if(!CX.has(k))CX.set(k,[]);CX.get(k).push(l);cxN++})}}
+  const devs=[],links=[],sec={},matched=new Set(),seenIP=new Map();let ups=0,pwN=0,oxOnly=0,noU=0;
+  all.slice(hi+1).forEach((r,i)=>{const n=hi+2+i;if(!r.some(Boolean))return;
+    const ips=g(r,'IP').split(/[\s,;]+/).filter(Boolean),bad=ips.find(x=>!isIP(x));if(bad){E(n,`IP 형식 오류 "${bad}"`);return}
+    const name=g(r,'ID');if(!name){E(n,'ID가 비어 있습니다');return}
+    const dup=ips.find(x=>seenIP.has(ipKey(x)));if(dup){E(n,`IP ${dup}가 ${seenIP.get(ipKey(dup))}행과 겹칩니다`);return}ips.forEach(x=>seenIP.set(ipKey(x),n));
+    const rk=g(r,'현재 랙위치'),rr=rk?rackFor(rk):null;
+    const [type,typeEtc]=hwType(g(r,'장비종류')),sz=parseFloat(g(r,'Unit'))||1,uTxt_=g(r,'현재 위치(U)'),uF=parseFloat(uTxt_);
+    const xo={};[['cha','이전 차수'],['contact','컨택 담당'],['rtype','랙구분'],['acct','접속정보ID'],['svc','주요 서비스'],['barcode','바코드'],['stype','서비스 구분'],['subnet','subnet'],['space','사용공간']].forEach(([k,h])=>{const v=g(r,h);if(v)xo[k]=v});
+    {const v=g(r,'원격 접속 가능 여부');if(v)xo.remote=rem(v)}[['sfw','공유형 방화벽'],['backup','백업'],['managed','매니지드']].forEach(([k,h])=>{const v=g(r,h);if(v)xo[k]=ox(v)});
+    const note=g(r,'비고').replace(/\s*\/?\s*NIC \d+개 \(결선표 시트 참고\)/,'').trim(),chk=C('실사확인')>=0?/^(o|y|확인|ㅇ)$/i.test(g(r,'실사확인')):null;
+    const old=ips.map(x=>devByIp(x)).find(Boolean),id=old?old.id:uid();if(old)matched.add(old.id);
+    const sameRack=old&&(rr?old.rackId===rr.id:!old.rackId),u=uF>=1?uF:(sameRack?old.u:0);
+    if(rk&&old&&!sameRack&&old.rackId)W(n,`"${name}"의 랙이 ${rack(old.rackId)?.name||'미배치'} → ${rk}로 바뀝니다`);
+    const base=old?{...old}:{id,checked:false,mt:0,ft:{}};
+    const d={...base,id,ips:old?[...new Set([...ips,...(old.ips||[])])]:ips,rackId:rr?rr.id:'',u,size:sz,name,type:type==='other'&&!typeEtc&&old?old.type:type,typeEtc:type==='other'?typeEtc:'',model:g(r,'장비모델')||(old?old.model:''),dest:g(r,'신규 랙위치'),note,x:{...(old?.x||{}),...xo},checked:chk===null?(old?!!old.checked:false):chk,mb:by};
+    const k0=ips[0]?ipKey(ips[0]):'',fromCx=k0&&CX.has(k0);
+    const oldL=old?S.links.filter(l=>l.ad===old.id):[],L=fromCx?CX.get(k0).map(l=>({id:uid(),ad:id,...l})):oldL.map(l=>({...l}));
+    if(!fromCx&&['NIC1','NIC2','NIC3','NIC4'].some(h=>g(r,h))&&!oldL.length)oxOnly++;
+    ups+=L.filter(l=>l.uip).length;
+    const ft={...(old?.ft||{})};FK.forEach(k=>{if(!old||fval(d,k,L)!==fval(old,k,oldL))ft[k]=now});d.ft=ft;d.mt=now;
+    const pw=g(r,'접속정보PW');if(pw){sec[id]={pw,at:now};pwN++}
+    if(!placed(d)&&rr)noU++;
+    devs.push(d);L.forEach(l=>links.push(l))});
+  if(noU)warns.unshift(`위치(U)가 없는 장비 ${noU}대는 "위치 미확인"으로 들어갑니다 (현장에서 끌어서 랙에 놓기)`);
+  if(oxOnly)warns.unshift(`NIC 칸에 O 표시만 있고 포트 정보가 없는 장비 ${oxOnly}대는 업링크를 가져오지 않습니다 (결선표 시트가 있으면 거기서 가져옵니다)`);
+  const used=new Set(devs.map(d=>d.rackId));
+  const inc={v:2,meta:{project:S.meta.project||'',from:by},racks:[...racks.values()].filter(r=>used.has(r.id)),devices:devs,links,deleted:[],sec};
+  xlsReport(fname,inc,[[devs.length,'장비 줄'],[ups,'업링크'],[inc.racks.filter(r=>!rack(r.id)).length,'새 랙'],[devs.length-matched.size,'새 장비'],[matched.size,'기존 장비 (IP 일치)'],[errs.length,'오류 줄 (제외)',1]],errs,warns,
+    `이전 정리표 양식입니다. IP가 같은 장비는 정리표 내용으로 업데이트됩니다${cxN?` · 결선표 시트에서 연결 ${cxN}개`:''}${pwN?` · 접속정보 PW ${pwN}개 (이 기기에만 저장)`:''}.`);
+}
 function xlsReport(fname,inc,stats,errs,warns,info){
   openSheet(`<h2>가져오기 확인</h2>
   <p class="note" style="margin-top:-6px">${esc(fname)}</p>
@@ -1206,13 +1251,16 @@ function xlsReport(fname,inc,stats,errs,warns,info){
 async function importExcel(file){
   if(/\.csv$/i.test(file.name)||/csv/.test(file.type)){
     const rows=parseCSV(decodeText(await file.arrayBuffer()));
+    if(rows.some(isMove))return importMove(rows,null,file.name);
     if(rows.some(isHW))return importHW(rows,file.name);
     pop('CSV에서 알 수 있는 제목 줄(IP, 랙이름, 회원 아이디 …)을 찾지 못했습니다. 랙맵 양식은 엑셀(.xlsx)로 저장해 가져오세요.');return}
   let X;try{X=await getXLSX()}catch(e){pop('엑셀 모듈(xlsx.mini.min.js)을 찾을 수 없습니다.');return}
   let wb;try{wb=X.read(new Uint8Array(await file.arrayBuffer()),{type:'array'})}catch(e){pop('엑셀 파일을 읽지 못했습니다. .xlsx 형식으로 저장했는지 확인해 주세요.\n'+e.message);return}
   const nm=k=>wb.SheetNames.find(n=>n.replace(/\s/g,'').includes(k));
   let dN=nm('장비'),nN=nm('NIC')||nm('업링크'),rN=wb.SheetNames.find(n=>n.replace(/\s/g,'')==='랙');
-  {const first=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''}).map(r=>r.map(c=>String(c??'').trim()));if(first.some(isHW))return importHW(first,file.name)}
+  {const rowsOf=n=>X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:''}).map(r=>r.map(c=>String(c??'').trim()));
+   const mv=wb.SheetNames.find(n=>rowsOf(n).slice(0,10).some(isMove));if(mv){const cn=wb.SheetNames.find(n=>nh(n).includes('결선'));return importMove(rowsOf(mv),cn?rowsOf(cn):null,file.name)}
+   const first=rowsOf(wb.SheetNames[0]);if(first.some(isHW))return importHW(first,file.name)}
   if(!dN&&wb.SheetNames.length===1)dN=wb.SheetNames[0];
   if(!dN){pop('"장비" 시트를 찾을 수 없습니다. 앱에서 받은 랙맵 엑셀 양식을 사용해 주세요.');return}
   const D=sheetRows(X,wb,dN,XK.dev),N=sheetRows(X,wb,nN,XK.nic)||{rows:[]},RK=sheetRows(X,wb,rN,XK.rack)||{rows:[]};
