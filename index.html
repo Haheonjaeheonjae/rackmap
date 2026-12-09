@@ -120,6 +120,11 @@ label.f>span{display:block;margin-bottom:4px}
 .opt select,.opt input:not([type]){flex:1 1 100%}
 .loose{margin-top:10px}
 .unkc{font-style:normal;color:var(--amb)}
+.unkpos .chip{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+body.dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
+.dragghost{position:fixed;z-index:60;pointer-events:none;transform:translate(-50%,-140%);background:var(--sky);color:#04213d;border-radius:999px;padding:8px 14px;font-weight:700;font-size:14px;box-shadow:0 8px 20px #000a;white-space:nowrap}
+.dropmark{position:absolute;left:30px;right:6px;border:2px dashed var(--grn);background:#0f4d33f2;border-radius:5px;z-index:4;pointer-events:none;color:#d8ffe9;font-size:12px;font-weight:700;display:flex;align-items:center;padding-left:8px;overflow:hidden;white-space:nowrap}
+.dropmark.bad{border-color:var(--pink);background:#5a1a2bf2;color:#ffd6e1}
 .unkpos{margin-top:8px;border:1px dashed #ffc85799;border-radius:10px;padding:8px 10px;font-size:13px}
 .unkpos b{color:var(--amb)}
 .unkpos .chips{margin-top:6px}
@@ -381,7 +386,7 @@ function rackHTML(r,hl){
   const unk=ds.filter(d=>!placed(d));
   const blocks=ds.filter(placed).map(d=>{const top=(H-(d.u+d.size-1))*UH,mine=hl&&hl.has(d.id),dim=hl&&!mine;
     return `<button class="dev${d.size>1?' tall':''}${mine?' mine':''}${dim?' dim':''}" data-dim="${dim?1:0}" data-dev="${d.id}" style="top:${top+2}px;height:${Math.max(10,d.size*UH-4)}px;--c:${tcolor(d)}"><b>${esc(dname(d))}</b><i>${esc(ipsTxt(d)||'IP 없음')}</i>${d.checked?'<em>확인</em>':''}</button>`}).join('');
-  return `<div class="rk" style="height:${H*UH+4}px">${rows}${blocks}</div>${unk.length?`<div class="unkpos"><b>위치 미확인 ${unk.length}대</b> <span class="note">눌러서 위치(U) 입력</span><div class="chips">${unk.map(d=>`<button class="chip${hl&&!hl.has(d.id)?' dimc':''}" data-dev="${d.id}">${esc(dname(d))} <span class="note">${esc([(d.ips||[])[0],d.model].filter(Boolean).join(' · '))}</span></button>`).join('')}</div></div>`:''}`;
+  return `<div class="rk" data-rid="${r.id}" data-h="${H}" style="height:${H*UH+4}px">${rows}${blocks}</div>${unk.length?`<div class="unkpos"><b>위치 미확인 ${unk.length}대</b> <span class="note">끌어서 랙 칸에 놓기 · 눌러서 직접 입력</span><div class="chips">${unk.map(d=>`<button class="chip${hl&&!hl.has(d.id)?' dimc':''}" data-dev="${d.id}">${esc(dname(d))} <span class="note">${esc([(d.ips||[])[0],d.model].filter(Boolean).join(' · '))}</span></button>`).join('')}</div></div>`:''}`;
 }
 function strip(r){const H=+r.h||42,st=[];devsIn(r.id).filter(placed).slice().sort((a,b)=>a.u-b.u).forEach(d=>{const a=((d.u-1)/H*100).toFixed(2),b=((d.u-1+d.size)/H*100).toFixed(2),c=tcolor(d);st.push(`transparent ${a}%`,`${c} ${a}%`,`${c} ${b}%`,`transparent ${b}%`)});return st.length?`linear-gradient(to top,${st.join(',')})`:'none'}
 function tileHTML(r){const ds=devsIn(r.id),H=+r.h||42,used=ds.filter(placed).reduce((a,d)=>a+d.size,0),ok=ds.filter(d=>d.checked).length;
@@ -1272,6 +1277,39 @@ $('#cq').addEventListener('input',()=>{cLimit=300;renderCables()});$('#ckind').a
 const topoRO=new ResizeObserver(()=>{if(view==='topo'&&!zoom)renderTopo()});topoRO.observe($('#topo'));
 
 document.addEventListener('toggle',e=>{const d=e.target;if(!d.classList||!d.classList.contains('grp'))return;const k=d.dataset.g;if(d.open){openG.add(k);const t=d.querySelector('.tiles');if(!t.children.length)t.innerHTML=groups().find(g=>g[0]===k)?.[1].map(tileHTML).join('')||''}else openG.delete(k);saveOpenG()},true);
+/* ---------- 위치 미확인 → 랙으로 끌어 놓기 ---------- */
+function applyEdit(d,ch){const L=S.links.filter(l=>l.ad===d.id),bf=Object.fromEntries(FK.map(k=>[k,fval(d,k,L)])),old=d.mt||0;Object.assign(d,ch);const now=Date.now();touch(d);d.ft=d.ft||Object.fromEntries(FK.map(k=>[k,old]));FK.forEach(k=>{if(fval(d,k,L)!==bf[k])d.ft[k]=now})}
+let DG=null,noClick=false;
+function dragTarget(x,y){
+  const el=document.elementFromPoint(x,y),rk=el&&el.closest('.rk[data-rid]');if(!rk)return null;
+  const r=rack(rk.dataset.rid),H=+rk.dataset.h,d=DG.d,sz=+d.size||1,rc=rk.getBoundingClientRect(),idx=Math.floor((y-rc.top-2)/UH);
+  let u=H-idx-Math.ceil(sz)+1;u=Math.max(1,Math.min(u,H-sz+1));
+  const clash=devsIn(r.id).find(x=>x.id!==d.id&&overlap(u,sz,x.u,x.size)),ok=!clash&&u+sz-1<=H+1e-9;
+  return {rk,r,u,sz,H,ok,clash};
+}
+function dragMove(x,y){
+  DG.lx=x;DG.ly=y;DG.ghost.style.left=x+'px';DG.ghost.style.top=y+'px';
+  const t=dragTarget(x,y);DG.t=t;let m=document.querySelector('.dropmark');
+  if(!t){m&&m.remove();return}
+  if(!m||m.parentNode!==t.rk){m&&m.remove();m=document.createElement('div');m.className='dropmark';t.rk.appendChild(m)}
+  m.classList.toggle('bad',!t.ok);m.style.top=((t.H-(t.u+t.sz-1))*UH+2)+'px';m.style.height=(t.sz*UH-4)+'px';
+  m.textContent=t.ok?`랙 ${t.r.name} · U${nf(t.u)}${t.sz>1?'–'+nf(t.u+t.sz-1):''}`:(t.clash?`${dname(t.clash)} ${(t.clash.ips||[])[0]||''} 와 겹침`:'랙 높이 초과');
+}
+function dragLoop(){if(!DG||!DG.on)return;const y=DG.ly,edge=80;if(y<edge)window.scrollBy(0,-Math.ceil((edge-y)/6));else if(y>innerHeight-edge-60)window.scrollBy(0,Math.ceil((y-(innerHeight-edge-60))/6));dragMove(DG.lx,DG.ly);DG.raf=requestAnimationFrame(dragLoop)}
+function dragEnd(apply){
+  cancelAnimationFrame(DG.raf);DG.ghost.remove();document.querySelector('.dropmark')?.remove();document.body.classList.remove('dragging');
+  const t=DG.t,d=DG.d;DG=null;noClick=true;setTimeout(()=>noClick=false,80);
+  if(!apply||!t)return;
+  if(!t.ok){toast(t.clash?`${dname(t.clash)} (${(t.clash.ips||[])[0]||uTxt(t.clash)})와 위치가 겹쳐 놓을 수 없습니다`:`랙 ${t.r.name}은 ${t.H}U까지입니다`);return}
+  applyEdit(d,{rackId:t.r.id,u:t.u});save();render();toast(`${dname(d)} → 랙 ${t.r.name} U${nf(t.u)}`);
+}
+document.addEventListener('pointerdown',e=>{const c=e.target.closest('.unkpos .chip[data-dev]');if(!c||e.button>0)return;DG={id:c.dataset.dev,d:dev(c.dataset.dev),x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,label:c.textContent.trim()}});
+document.addEventListener('pointermove',e=>{if(!DG||e.pointerId!==DG.pid)return;
+  if(!DG.on){if(Math.hypot(e.clientX-DG.x,e.clientY-DG.y)<8)return;DG.on=true;document.body.classList.add('dragging');const g=document.createElement('div');g.className='dragghost';g.textContent=DG.label;document.body.appendChild(g);DG.ghost=g;try{navigator.vibrate&&navigator.vibrate(12)}catch(_){}DG.raf=requestAnimationFrame(dragLoop)}
+  e.preventDefault();dragMove(e.clientX,e.clientY)},{passive:false});
+document.addEventListener('pointerup',e=>{if(!DG||e.pointerId!==DG.pid)return;if(DG.on)dragEnd(true);else DG=null});
+document.addEventListener('pointercancel',e=>{if(!DG)return;if(DG.on)dragEnd(false);else DG=null});
+document.addEventListener('click',e=>{if(noClick){e.preventDefault();e.stopPropagation()}},true);
 function go(v){view=v;['racks','topo','cables','data'].forEach(k=>{$('#v-'+k).hidden=k!==v;document.querySelector(`nav.tabs [data-nav="${k}"]`).setAttribute('aria-current',k===v?'page':'false')});render();window.scrollTo(0,0)}
 function render(){status();({racks:renderRacks,topo:renderTopo,cables:renderCables,data:renderData})[view]()}
 (async()=>{
