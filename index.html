@@ -119,6 +119,11 @@ label.f>span{display:block;margin-bottom:4px}
 .opt input[type=radio],.opt input[type=checkbox]{width:20px;height:20px;min-height:0;margin:0;flex:none}
 .opt select,.opt input:not([type]){flex:1 1 100%}
 .loose{margin-top:10px}
+.unkc{font-style:normal;color:var(--amb)}
+.unkpos{margin-top:8px;border:1px dashed #ffc85799;border-radius:10px;padding:8px 10px;font-size:13px}
+.unkpos b{color:var(--amb)}
+.unkpos .chips{margin-top:6px}
+.chip.dimc{opacity:.35}
 .qrbox{background:#fff;border-radius:14px;padding:10px;width:min(360px,100%);margin:0 auto;aspect-ratio:1}
 .qrbox svg{width:100%;height:100%;display:block}
 .cam{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:4/3;width:100%}
@@ -234,7 +239,7 @@ td.mono{font-variant-numeric:tabular-nums;white-space:nowrap}
     <div class="bar">
       <input id="cq" class="grow" type="search" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="아이디·랙번호·IP·포트 검색" aria-label="결선 검색">
       <select id="ckind" aria-label="연결 필터" style="width:auto">
-        <option value="">전체 연결</option><option value="cross">다른 랙 연결</option><option value="ext">미등록 IP</option><option value="unk">확인불가</option>
+        <option value="">전체 연결</option><option value="cross">다른 랙 연결</option><option value="ext">미등록 IP</option><option value="unk">확인불가</option><option value="noap">서버 포트 미입력</option><option value="nou">위치 미확인 장비</option>
       </select>
     </div>
     <p class="note" id="csum"></p>
@@ -253,7 +258,7 @@ td.mono{font-variant-numeric:tabular-nums;white-space:nowrap}
 <div class="pop" id="pop" hidden><div class="pop-in" role="alertdialog" aria-modal="true" aria-labelledby="popT"><h3 id="popT">확인</h3><p id="popMsg"></p><div class="row" id="popBtns"></div></div></div>
 <div class="toast" id="toast" hidden></div>
 <input type="file" id="fileIn" accept=".json,application/json" hidden>
-<input type="file" id="xlsIn" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+<input type="file" id="xlsIn" accept=".xlsx,.xlsm,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
 
 <script>
 {
@@ -275,7 +280,7 @@ let worker='';try{worker=localStorage.getItem('rackmap.worker')||''}catch(e){}
 const touch=o=>{o.mt=Date.now();o.mb=worker||'이름 없음';return o};
 const tomb=(t,id)=>{S.deleted=S.deleted||[];S.deleted.push({t,id,at:Date.now(),by:worker||'이름 없음'});if(S.deleted.length>5000)S.deleted=S.deleted.slice(-5000)};
 const fmtT=t=>t?new Date(t).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
-let rview='one', curId='', topoF=null, S=null, IX=null, curRack='', cLimit=300, memOnly=false, view='racks', query='', zoom=0, showPorts=false, sel='', editRows=[], editIps=[], editDev=null, dl=null;
+let rvEff='one',rview='one', curId='', topoF=null, S=null, IX=null, curRack='', cLimit=300, memOnly=false, view='racks', query='', zoom=0, showPorts=false, sel='', editRows=[], editIps=[], editDev=null, dl=null;
 
 /* ---------- IP ---------- */
 const V4=/^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(\/([0-9]|[12]\d|3[0-2]))?$/;
@@ -287,7 +292,7 @@ const devByIp=(ip,except)=>{const k=ipKey(ip);return k?(ix().IP.get(k)||[]).find
 function migrate(o){
   if(!o||!Array.isArray(o.racks)||!Array.isArray(o.devices)||!Array.isArray(o.links))throw new Error('랙맵 파일 형식이 아닙니다');
   o.meta=o.meta||{};o.deleted=Array.isArray(o.deleted)?o.deleted:[];
-  o.devices.forEach(d=>{if(!Array.isArray(d.ips))d.ips=[d.ip].filter(Boolean);delete d.ip;delete d.bmc;delete d.serial;d.typeEtc=d.typeEtc||'';d.size=+d.size||1;d.u=+d.u||1});
+  o.devices.forEach(d=>{if(!Array.isArray(d.ips))d.ips=[d.ip].filter(Boolean);delete d.ip;delete d.bmc;delete d.serial;d.typeEtc=d.typeEtc||'';d.size=+d.size||1;d.u=(d.u===undefined||d.u===null||d.u==='')?1:(+d.u>=1?+d.u:0)});
   if(o.v!==2){const byId=Object.fromEntries(o.devices.map(d=>[d.id,d]));o.links=o.links.map(l=>({id:l.id||uid(),ad:l.ad,ap:l.ap||'',uip:l.uip??(l.bd?(byId[l.bd]?.ips[0]||''):(isIP(l.bx)?l.bx:'')),up:l.up??(l.bp||''),unk:!!l.unk}))}
   o.v=2;return o;
 }
@@ -352,8 +357,9 @@ const dname=d=>d?(d.name||'(아이디 없음)'):'';
 const tlabel=d=>d.type==='other'&&d.typeEtc?d.typeEtc:(TYPES[d.type]||TYPES.other)[0];
 const tcolor=d=>(TYPES[d.type]||TYPES.other)[1];
 const nf=n=>String(Math.round(n*100)/100);
-const uTxt=d=>`U${nf(d.u)}${d.size>1?'–'+nf(d.u+d.size-1):''}${d.size!==1?` (${nf(d.size)}U)`:''}`;
-const overlap=(a,as,b,bs)=>a<b+bs-1e-9&&b<a+as-1e-9;
+const placed=d=>+d.u>=1;
+const uTxt=d=>!placed(d)?'위치 미확인':`U${nf(d.u)}${d.size>1?'–'+nf(d.u+d.size-1):''}${d.size!==1?` (${nf(d.size)}U)`:''}`;
+const overlap=(a,as,b,bs)=>a>=1&&b>=1&&a<b+bs-1e-9&&b<a+as-1e-9;
 const where=d=>{const r=rack(d.rackId);return r?`${r.name} · ${uTxt(d)}`:'미배치'};
 const ipsTxt=d=>(d.ips||[]).join(', ');
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2800)}
@@ -372,13 +378,14 @@ function rackHTML(r,hl){
   for(let u=1;u<=H;u++)if(ds.some(d=>overlap(u,1,d.u,d.size)))occ.add(u);
   let rows='';
   for(let u=H;u>=1;u--)rows+=`<div class="u" style="top:${(H-u)*UH}px"><span>${u}</span>${occ.has(u)?'':`<button class="slot" data-add="${r.id}" data-u="${u}" aria-label="${esc(r.name)} ${u}U에 장비 추가">+ 추가</button>`}</div>`;
-  const blocks=ds.map(d=>{const top=(H-(d.u+d.size-1))*UH,mine=hl&&hl.has(d.id),dim=hl&&!mine;
+  const unk=ds.filter(d=>!placed(d));
+  const blocks=ds.filter(placed).map(d=>{const top=(H-(d.u+d.size-1))*UH,mine=hl&&hl.has(d.id),dim=hl&&!mine;
     return `<button class="dev${d.size>1?' tall':''}${mine?' mine':''}${dim?' dim':''}" data-dim="${dim?1:0}" data-dev="${d.id}" style="top:${top+2}px;height:${Math.max(10,d.size*UH-4)}px;--c:${tcolor(d)}"><b>${esc(dname(d))}</b><i>${esc(ipsTxt(d)||'IP 없음')}</i>${d.checked?'<em>확인</em>':''}</button>`}).join('');
-  return `<div class="rk" style="height:${H*UH+4}px">${rows}${blocks}</div>`;
+  return `<div class="rk" style="height:${H*UH+4}px">${rows}${blocks}</div>${unk.length?`<div class="unkpos"><b>위치 미확인 ${unk.length}대</b> <span class="note">눌러서 위치(U) 입력</span><div class="chips">${unk.map(d=>`<button class="chip${hl&&!hl.has(d.id)?' dimc':''}" data-dev="${d.id}">${esc(dname(d))} <span class="note">${esc([(d.ips||[])[0],d.model].filter(Boolean).join(' · '))}</span></button>`).join('')}</div></div>`:''}`;
 }
-function strip(r){const H=+r.h||42,st=[];devsIn(r.id).slice().sort((a,b)=>a.u-b.u).forEach(d=>{const a=((d.u-1)/H*100).toFixed(2),b=((d.u-1+d.size)/H*100).toFixed(2),c=tcolor(d);st.push(`transparent ${a}%`,`${c} ${a}%`,`${c} ${b}%`,`transparent ${b}%`)});return st.length?`linear-gradient(to top,${st.join(',')})`:'none'}
-function tileHTML(r){const ds=devsIn(r.id),H=+r.h||42,used=ds.reduce((a,d)=>a+d.size,0),ok=ds.filter(d=>d.checked).length;
-  return `<button class="tile" data-open="${r.id}"><span class="strip" style="background-image:${strip(r)}"></span><span class="tb"><b>${esc(r.name)}</b><span>${ds.length}대 · ${nf(used)}/${H}U</span><span class="mini" title="실사 확인"><i style="width:${ds.length?ok/ds.length*100:0}%"></i></span></span></button>`}
+function strip(r){const H=+r.h||42,st=[];devsIn(r.id).filter(placed).slice().sort((a,b)=>a.u-b.u).forEach(d=>{const a=((d.u-1)/H*100).toFixed(2),b=((d.u-1+d.size)/H*100).toFixed(2),c=tcolor(d);st.push(`transparent ${a}%`,`${c} ${a}%`,`${c} ${b}%`,`transparent ${b}%`)});return st.length?`linear-gradient(to top,${st.join(',')})`:'none'}
+function tileHTML(r){const ds=devsIn(r.id),H=+r.h||42,used=ds.filter(placed).reduce((a,d)=>a+d.size,0),ok=ds.filter(d=>d.checked).length;
+  return `<button class="tile" data-open="${r.id}"><span class="strip" style="background-image:${strip(r)}"></span><span class="tb"><b>${esc(r.name)}</b><span>${ds.length}대 · ${ds.some(d=>!placed(d))?`<em class="unkc">미확인 ${ds.filter(d=>!placed(d)).length}</em>`:`${nf(used)}/${H}U`}</span><span class="mini" title="실사 확인"><i style="width:${ds.length?ok/ds.length*100:0}%"></i></span></span></button>`}
 function grpStats(rs){let n=0,ok=0;rs.forEach(r=>devsIn(r.id).forEach(d=>{n++;if(d.checked)ok++}));return {n,ok}}
 function topBar(){return `${!worker&&!S.meta.sample?`<div class="banner">여러 명이 나눠 작업할 땐 작업자 이름을 정해 두세요. <button class="btn sm" data-nav="data">이름 정하기</button></div>`:''}${S.meta.sample?`<div class="banner">지금 보이는 것은 예시 데이터입니다. <button class="btn sm" data-act="clearSample">예시 지우고 시작</button></div>`:''}
   <div class="bar">
@@ -387,11 +394,12 @@ function topBar(){return `${!worker&&!S.meta.sample?`<div class="banner">여러 
     <button class="btn ghost" data-act="newRack">+ 랙</button>
   </div>
   <div class="results" id="rres"></div>
-  <div class="seg" role="tablist">${[['one','랙별 보기'],['id','아이디별 보기'],['list','랙 목록']].map(([k,l])=>`<button role="tab" data-act="mode" data-m="${k}" aria-selected="${rview===k}">${l}</button>`).join('')}</div>`}
+  <div class="seg" role="tablist">${[['one','랙별 보기'],['id','아이디별 보기'],['list','랙 목록']].map(([k,l])=>`<button role="tab" data-act="mode" data-m="${k}" aria-selected="${(rvEff||rview)===k}">${l}</button>`).join('')}</div>`}
 const defaultRack=()=>(rack(S.meta.lastRack)?S.meta.lastRack:'')||(S.devices.length?S.devices[S.devices.length-1].rackId:'')||S.racks[0]?.id||'';
 function renderRacks(){
-  if(rview==='one'){if(!rack(curRack))curRack=defaultRack();if(!curRack)rview='list'}
-  ({one:renderRackDetail,id:renderIdView,list:renderRackList})[rview]();
+  if(rview==='one'&&!rack(curRack))curRack=defaultRack();
+  rvEff=rview==='one'&&!curRack?'list':rview;
+  ({one:renderRackDetail,id:renderIdView,list:renderRackList})[rvEff]();
   $('#rq').addEventListener('input',e=>{query=e.target.value.trim();applySearch()});
   const rp=$('#rpick');if(rp){rp.addEventListener('input',()=>{const q=rp.value.trim().toLowerCase();$('#rpList').innerHTML=q?S.racks.filter(r=>String(r.name).toLowerCase().includes(q)).slice(0,30).map(r=>`<option value="${esc(r.name)}">`).join(''):''});rp.addEventListener('change',()=>{const v=rp.value.trim();if(!v)return;const r=rackByName(v);if(r)openRackView(r.id);else toast(`랙 "${v}"이(가) 없습니다`)})}
   const ip=$('#ipick');if(ip){ip.addEventListener('input',()=>{const q=ip.value.trim().toLowerCase();$('#ipList2').innerHTML=q?[...ix().NM.values()].filter(x=>x.name.toLowerCase().includes(q)).slice(0,30).map(x=>`<option value="${esc(x.name)}">${x.devs.length}대</option>`).join(''):''});ip.addEventListener('change',()=>{const v=ip.value.trim();if(!v)return;if(!idDevs(v).length){toast(`아이디 "${v}" 장비가 없습니다`);return}curId=idName(v);pushHist('id',curId);renderRacks()})}
@@ -416,7 +424,7 @@ function renderRackDetail(){
     <button class="btn ghost sm" data-open="${pv?pv.id:''}"${pv?'':' disabled'} aria-label="이전 랙">‹ ${pv?esc(pv.name):''}</button>
     <button class="btn ghost sm" data-open="${nx?nx.id:''}"${nx?'':' disabled'} aria-label="다음 랙">${nx?esc(nx.name):''} ›</button>
   </div>
-  <section class="rack one"><header><div><h3>랙 ${esc(r.name)}</h3><p>${esc(grpKey(r))} · ${i+1}/${sib.length} · ${nf(ds.reduce((a,d)=>a+d.size,0))}/${H}U · ${ds.length}대</p></div></header>
+  <section class="rack one"><header><div><h3>랙 ${esc(r.name)}</h3><p>${esc(grpKey(r))} · ${i+1}/${sib.length} · ${nf(ds.filter(placed).reduce((a,d)=>a+d.size,0))}/${H}U${ds.some(d=>!placed(d))?` · 위치 미확인 ${ds.filter(d=>!placed(d)).length}`:''} · ${ds.length}대</p></div></header>
   <div class="bar"><button class="btn ghost sm" data-act="rackTopo" data-id="${r.id}">구성도 보기</button><button class="btn sm" data-act="pdfFor" data-t="rack" data-v="${r.id}">PDF</button><button class="btn ghost sm" data-rack="${r.id}">랙 편집</button></div>
   ${rackHTML(r)}</section>
   <p class="note" style="text-align:center">장비를 누르면 수정 · 빈 U를 누르면 추가 · 좌우로 밀면 옆 랙</p>`;
@@ -500,7 +508,7 @@ function openDev(id,rackId,u,copyFrom){
     <label class="f"><span>종류</span><select id="d_type">${Object.entries(TYPES).map(([k,[l]])=>`<option value="${k}"${k===d.type?' selected':''}>${l}</option>`).join('')}</select></label>
     <label class="f" id="etcWrap"${d.type==='other'?'':' hidden'}><span>종류 직접 입력</span><input id="d_etc" value="${esc(d.typeEtc)}" placeholder="예: KVM, 백업장비"></label>
     <label class="f" style="grid-column:1/-1"><span>랙 번호</span><input id="d_rack" value="${esc(rack(d.rackId)?.name||'')}" placeholder="비우면 미배치" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><div class="idh" id="rkHist"></div></label>
-    <label class="f"><span>위치 (U)</span><input id="d_u" type="text" inputmode="decimal" value="${esc(d.u)}" placeholder="예: 12 또는 12.5"></label>
+    <label class="f"><span>위치 (U)</span><input id="d_u" type="text" inputmode="decimal" value="${placed(d)?esc(d.u):''}" placeholder="비우면 위치 미확인"></label>
     <label class="f"><span>크기 (U)</span><input id="d_size" type="text" inputmode="decimal" value="${esc(d.size)}" placeholder="예: 1, 2, 0.5"></label>
     <label class="f" style="grid-column:1/-1"><span>모델</span><input id="d_model" value="${esc(d.model)}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="예: Dell R650"><div class="idh" id="mdHist"></div></label>
     <label class="f" style="grid-column:1/-1"><span>이전 후 위치</span><input id="d_dest" value="${esc(d.dest)}" placeholder="예: B동 C03 U20" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><div class="idh" id="dsHist"></div></label>
@@ -581,7 +589,7 @@ function nextNic(){let n=1;while(editRows.some(r=>r.ap===`NIC${n}-P1`))n++;retur
 function nextNum(){const ns=editRows.map(r=>parseFloat(r.ap)).filter(x=>!isNaN(x));return ns.length?Math.floor(Math.max(...ns))+1:1}
 async function saveDev(){
   const v=k=>$('#d_'+k).value.trim();
-  const name=v('name'),rackName=v('rack'),u=Math.round(parseFloat(v('u').replace(',','.'))*100)/100,size=v('size')===''?1:Math.round(parseFloat(v('size').replace(',','.'))*100)/100,err=$('#err');err.textContent='';
+  const name=v('name'),rackName=v('rack'),u=v('u')===''?0:Math.round(parseFloat(v('u').replace(',','.'))*100)/100,size=v('size')===''?1:Math.round(parseFloat(v('size').replace(',','.'))*100)/100,err=$('#err');err.textContent='';
   if(!name){err.textContent='아이디를 입력하세요.';$('#d_name').focus();return}
     const ips=editIps.map(s=>s.trim()).filter(Boolean);
   const bad=ips.find(s=>!isIP(s));if(bad){await pop(badIpMsg(bad));return}
@@ -594,15 +602,15 @@ async function saveDev(){
   if(rackName){r=rackByName(rackName);if(!r){if(await pop(`랙 "${rackName}"이(가) 아직 없습니다.\n새 랙(42U)으로 만들고 저장할까요?`,['취소','랙 만들고 저장'])===0){$('#d_rack').focus();return}newRack=r={id:uid(),name:rackName,loc:curRack?(rack(curRack)?.loc||''):'',h:42,note:''}}}
   const rackId=r?r.id:'';
   if(r){
-    if(!(u>=1)){err.textContent='위치(U)를 1 이상 숫자로 입력하세요. 예: 12 또는 12.5';$('#d_u').focus();return}
+    if(v('u')!==''&&!(u>=1)){err.textContent='위치(U)를 1 이상 숫자로 입력하세요. 예: 12 또는 12.5 (모르면 비워 두기)';$('#d_u').focus();return}
     if(!(size>0)){err.textContent='크기(U)를 숫자로 입력하세요. 예: 1, 2, 0.5';$('#d_size').focus();return}
-    if(u+size-1>(+r.h||42)+1e-9&&rackId){err.textContent=`${r.name} 랙은 ${r.h}U까지입니다. (위치 ${nf(u)} + 크기 ${nf(size)}U → U${nf(u+size-1)}까지 차지)`;return}
+    if(u>=1&&u+size-1>(+r.h||42)+1e-9&&rackId){err.textContent=`${r.name} 랙은 ${r.h}U까지입니다. (위치 ${nf(u)} + 크기 ${nf(size)}U → U${nf(u+size-1)}까지 차지)`;return}
     const clash=newRack?null:devsIn(rackId).find(d=>d.id!==editDev.id&&overlap(u,size,d.u,d.size));
     if(clash){err.textContent=`${uTxt(clash)}에 ${dname(clash)}이(가) 있어 겹칩니다.`;return}}
   if(newRack){touch(newRack);S.racks.push(newRack);S.racks.sort((a,b)=>natural(a.name,b.name))}
   if(rackId){S.meta.lastRack=rackId;if(rview==='one')curRack=rackId}
   const isNew=!editDev.id,id=editDev.id||uid(),d=isNew?{id}:dev(id),before=isNew?'':cKey(d,S.links.filter(l=>l.ad===id)),bf=isNew?null:Object.fromEntries(FK.map(k=>[k,fval(d,k,S.links.filter(l=>l.ad===id))])),oldMt=isNew?0:(d.mt||0);
-  Object.assign(d,{name,type:$('#d_type').value,typeEtc:$('#d_type').value==='other'?v('etc'):'',rackId,u:u||1,size,model:v('model'),ips,dest:v('dest'),note:$('#d_note').value,checked:$('#d_ok').checked});
+  Object.assign(d,{name,type:$('#d_type').value,typeEtc:$('#d_type').value==='other'?v('etc'):'',rackId,u:u>=1?u:0,size,model:v('model'),ips,dest:v('dest'),note:$('#d_note').value,checked:$('#d_ok').checked});
   if(isNew)S.devices.push(d);pushHist('id',name);pushHist('model',d.model);if(rackName)pushHist('rack',r?r.name:rackName);pushHist('dest',d.dest);ips.forEach(ip=>pushHist('ipp',ipPre(ip)));
   S.links=S.links.filter(l=>l.ad!==id);
   editRows.filter(r=>r.ap||r.uip||r.up||r.unk).forEach(r=>S.links.push({id:r.id||uid(),ad:id,ap:r.ap.trim(),uip:r.uip.trim(),up:r.up.trim(),unk:!!r.unk}));
@@ -697,13 +705,13 @@ function renderInfo(){
 
 /* ---------- 결선표 ---------- */
 function cableRows(q='',kind=''){
-  return S.links.map(l=>({l,...linkInfo(l)})).filter(r=>r.a&&(!kind||r.kind===kind)&&(!q||[dname(r.a),rack(r.a.rackId)?.name,r.l.ap,r.l.uip,r.l.up,r.b&&dname(r.b),...(r.a.ips||[])].join(' ').toLowerCase().includes(q)))
+  return S.links.map(l=>({l,...linkInfo(l)})).filter(r=>r.a&&(!kind||(kind==='noap'?!r.l.ap&&!r.l.unk:kind==='nou'?!placed(r.a):r.kind===kind))&&(!q||[dname(r.a),rack(r.a.rackId)?.name,r.l.ap,r.l.uip,r.l.up,r.b&&dname(r.b),...(r.a.ips||[])].join(' ').toLowerCase().includes(q)))
    .sort((x,y)=>rackIdx(x.a.rackId)-rackIdx(y.a.rackId)||y.a.u-x.a.u||String(x.l.ap).localeCompare(String(y.l.ap),'ko',{numeric:true}));
 }
 function renderCables(){
   const rows=cableRows($('#cq').value.trim().toLowerCase(),$('#ckind').value);
   const cnt=k=>S.links.filter(l=>linkInfo(l).kind===k).length;
-  $('#csum').textContent=`${rows.length}개 표시 · 다른 랙 ${cnt('cross')} · 미등록 IP ${cnt('ext')} · 확인불가 ${cnt('unk')}`;
+  $('#csum').textContent=`${rows.length}개 표시 · 다른 랙 ${cnt('cross')} · 미등록 IP ${cnt('ext')} · 확인불가 ${cnt('unk')} · 서버 포트 미입력 ${S.links.filter(l=>!l.ap&&!l.unk).length}`;
   const u=(v,unk)=>v?esc(v):(unk?'<span class="tag t-unk">확인불가</span>':'<span class="note">-</span>');
   const shown=rows.slice(0,cLimit);
   $('#ctb').innerHTML=shown.map(r=>`<tr data-dev="${r.l.ad}"><td><b>${esc(dname(r.a))}</b></td><td class="mono note">${esc(where(r.a))}</td><td class="mono" data-l="NIC">${u(r.l.ap,r.l.unk)}</td><td data-l="↑">${r.b?`<b>${esc(dname(r.b))}</b> <span class="note">${esc(where(r.b))}</span>`:''} ${r.kind!=='same'?`<span class="tag t-${r.kind}">${KIND[r.kind]}</span>`:''}</td><td class="mono">${u(r.l.up,r.l.unk)}</td><td class="mono">${u(r.l.uip,r.l.unk)}</td></tr>`).join('')||`<tr><td colspan="6" class="note">결선이 없습니다.</td></tr>`;
@@ -718,17 +726,18 @@ function pageHead(title,sub){const dt=new Date().toLocaleString('ko-KR');return 
 const wrapPage=b=>`<svg xmlns="http://www.w3.org/2000/svg" width="${PW}" height="${PH}" viewBox="0 0 ${PW} ${PH}" ${FONT}>${b}</svg>`;
 function drawRack(r,x,y,w,uh,hl){
   const H=+r.h||42,ds=devsIn(r.id);let b='';
-  b+=`<text x="${x}" y="${y-18}" font-size="17" font-weight="700" fill="#0a2540">랙 ${esc(r.name)}</text><text x="${x+w}" y="${y-18}" font-size="10.5" fill="#4a6280" text-anchor="end">${esc(fit(r.loc||'',10.5,w-90))}</text>`;
+  b+=`<text x="${x}" y="${y-20}" font-size="${tw('랙 '+r.name,17)*1.1>w?13:17}" font-weight="700" fill="#0a2540">${esc(fit('랙 '+r.name,tw('랙 '+r.name,17)*1.1>w?13*1.1:17*1.1,w))}</text><text x="${x}" y="${y-6}" font-size="9.5" fill="#4a6280">${esc(fit(r.loc||'',9.5,w))}</text>`;
   b+=`<rect x="${x}" y="${y}" width="${w}" height="${H*uh}" fill="#f7f9fc" stroke="#0a2540" stroke-width="1.5"/>`;
   for(let u=1;u<=H;u++){const yy=y+(H-u)*uh;b+=`<path d="M${x} ${yy}H${x+w}" stroke="#e2e9f1" stroke-width=".6"/><text x="${x-4}" y="${yy+uh*.7}" font-size="${Math.min(9,uh*.6)}" fill="#7a8794" text-anchor="end">${u}</text>`}
-  ds.forEach(d=>{const yy=y+(H-(d.u+d.size-1))*uh,hh=d.size*uh,c=tcolor(d),fs=Math.min(11,uh*.66),mine=hl&&hl.has(d.id),op=hl&&!mine?' opacity=".3"':'';
+  ds.filter(placed).forEach(d=>{const yy=y+(H-(d.u+d.size-1))*uh,hh=d.size*uh,c=tcolor(d),fs=Math.min(11,uh*.66),mine=hl&&hl.has(d.id),op=hl&&!mine?' opacity=".3"':'';
     b+=`<g${op}><rect x="${x+2}" y="${yy+1}" width="${w-4}" height="${hh-2}" rx="2" fill="${c}" fill-opacity="${mine?.5:.28}" stroke="${mine?'#0a2540':c}" stroke-width="${mine?1.6:1}"/><rect x="${x+2}" y="${yy+1}" width="4" height="${hh-2}" fill="${c}"/>`;
     const nm=dname(d),ip=ipsTxt(d);
     if(d.size<1.5){const by=yy+hh/2+fs*.36,ipf=fs*.9,nmax=w*.46,nw=Math.min(tw(nm,fs)*1.12+12,nmax+12);b+=`<text x="${x+10}" y="${by}" font-size="${fs}" font-weight="700" fill="#0a2540">${esc(fit(nm,fs*1.12,nmax))}</text><text x="${x+w-(d.checked?16:6)}" y="${by}" font-size="${ipf}" fill="#24405c" text-anchor="end">${esc(fit(ip,ipf,w-nw-(d.checked?26:16)))}</text>`}
     else b+=`<text x="${x+10}" y="${yy+hh/2-2}" font-size="${fs+1}" font-weight="700" fill="#0a2540">${esc(fit(nm,fs+1,w-20))}</text><text x="${x+10}" y="${yy+hh/2+fs}" font-size="${fs*.92}" fill="#24405c">${esc(fit(ip,fs*.92,w-20))}</text>`;
     if(d.checked)b+=`<text x="${x+w-5}" y="${d.size<1.5?yy+hh/2+fs*.36:yy+fs+1}" font-size="${fs*.8}" fill="#1a7f4b" text-anchor="end">✔</text>`;
     b+='</g>'});
-  b+=`<text x="${x}" y="${y+H*uh+18}" font-size="11" fill="#4a6280">${ds.length}대 · ${nf(ds.reduce((s,d)=>s+d.size,0))}/${H}U 사용</text>`;
+  b+=`<text x="${x}" y="${y+H*uh+18}" font-size="11" fill="#4a6280">${ds.length}대 · ${nf(ds.filter(placed).reduce((s,d)=>s+d.size,0))}/${H}U 사용</text>`;
+  const un=ds.filter(d=>!placed(d));if(un.length){b+=`<text x="${x}" y="${y+H*uh+34}" font-size="10.5" font-weight="700" fill="#b07800">위치 미확인 ${un.length}대</text>`;un.slice(0,6).forEach((d,i)=>{b+=`<text x="${x}" y="${y+H*uh+48+i*12}" font-size="9.5" fill="#24405c" opacity="${hl&&!hl.has(d.id)?.35:1}">${esc(fit(dname(d)+' '+((d.ips||[])[0]||''),9.5,w))}</text>`});if(un.length>6)b+=`<text x="${x}" y="${y+H*uh+48+6*12}" font-size="9.5" fill="#7a8794">외 ${un.length-6}대</text>`}
   return b;
 }
 function rackPages(RS,hl,title){
@@ -854,7 +863,7 @@ function renderData(){
     <div class="card"><h3>개인정보 · 저장 위치</h3><p>입력한 랙·장비·IP 정보는 <b>이 폰 안에만</b> 저장되며, 앱은 외부 서버와 통신하지 않도록 차단되어 있습니다. 데이터가 폰 밖으로 나가는 경우는 직접 JSON·PDF·CSV 파일을 저장하거나 공유할 때뿐입니다.</p></div>
     <div class="card"><h3>백업 · 다른 기기로 옮기기</h3><p>데이터는 이 기기 안에만 저장됩니다(${(sz/1024).toFixed(1)} KB). 작업 후 JSON으로 백업하고, 다른 기기에서는 같은 앱에서 불러오세요.</p>
       <div class="bar"><button class="btn" data-act="exportJson">JSON 백업</button><button class="btn ghost" data-act="importJson">JSON 불러오기</button><button class="btn ghost" data-act="copyJson">복사</button></div></div>
-    <div class="card share"><h3>엑셀로 작성해서 가져오기</h3><p>PC 엑셀에서 양식에 맞춰 적고 가져옵니다. 같은 랙 번호 + 위치(U)의 장비는 엑셀 내용으로 수정되고, 새 장비는 추가됩니다. 잘못된 줄은 몇 행인지 알려줍니다.</p>
+    <div class="card share"><h3>엑셀로 작성해서 가져오기</h3><p>PC 엑셀에서 양식에 맞춰 적거나, <b>시스템에서 추출한 CSV(IP · 랙이름 · 상위 네트워크 IP/PORT · 회원 아이디 …)</b>를 그대로 가져옵니다. 같은 랙 번호 + 위치(U)의 장비는 엑셀 내용으로 수정되고, 새 장비는 추가됩니다. 잘못된 줄은 몇 행인지 알려줍니다.</p>
       <div class="bar"><button class="btn ghost" data-act="xlsTpl">빈 양식 받기</button><button class="btn ghost" data-act="xlsOut">현재 데이터를 엑셀로</button><button class="btn" data-act="xlsIn">엑셀 가져오기</button></div>
       <p class="note" style="margin:10px 0 0"><b>PC 파일을 폰으로:</b> ① PC의 랙맵에서 엑셀 가져오기 → QR로 보내기 → 폰에서 QR로 받기, 또는 ② 엑셀 파일을 USB · AirDrop · Quick Share로 폰에 옮긴 뒤 폰에서 엑셀 가져오기</p>
       <div class="bar" style="margin-top:8px"><button class="btn ghost sm" data-act="csvDev">장비 CSV</button><button class="btn ghost sm" data-act="csvLink">결선 CSV</button></div></div>
@@ -1044,13 +1053,14 @@ const XGUIDE=[['랙맵 엑셀 양식 작성법'],[''],
  ['주의'],['· 이 작성법 시트의 예시는 가져오지 않습니다. "장비" · "NIC·업링크" · "랙" 시트만 읽습니다.'],
  ['· 같은 랙 번호 + 같은 위치(U)의 장비가 이미 앱에 있으면, 엑셀 내용으로 수정됩니다.'],
  ['· NIC·업링크 시트에 한 줄도 없는 장비는 앱에 있던 기존 포트를 그대로 둡니다.'],
+ ['· 위치(U)를 모르면 비워 두세요. 「위치 미확인」으로 들어가고, 기존 장비와는 IP로 찾습니다. 이때 NIC·업링크 시트도 위치를 비우고 아이디로 찾습니다.'],
  ['· 랙에 배치되지 않은(미배치) 장비는 엑셀에 포함되지 않습니다.']];
 async function exportExcel(withData){
   let X;try{X=await getXLSX()}catch(e){pop('엑셀 모듈(xlsx.mini.min.js)을 찾을 수 없습니다.');return}
   const wb=X.utils.book_new(),ws=(rows,w)=>{const t=X.utils.aoa_to_sheet(rows);t['!cols']=w.map(x=>({wch:x}));return t};
-  const placed=S.devices.filter(d=>rack(d.rackId)).sort((a,b)=>rackIdx(a.rackId)-rackIdx(b.rackId)||b.u-a.u);
-  const devs=withData?placed.map(d=>[rack(d.rackId).name,nf(d.u),nf(d.size),d.name,(TYPES[d.type]||TYPES.other)[0],d.type==='other'?d.typeEtc||'':'',d.model||'',(d.ips||[]).join(', '),d.dest||'',d.checked?'O':'',d.note||'']):[];
-  const nics=withData?placed.flatMap(d=>S.links.filter(l=>l.ad===d.id).map(l=>[rack(d.rackId).name,nf(d.u),d.name,l.ap||'',l.uip||'',l.up||'',l.unk?'O':''])):[];
+  const placed_=S.devices.filter(d=>rack(d.rackId)).sort((a,b)=>rackIdx(a.rackId)-rackIdx(b.rackId)||b.u-a.u);
+  const devs=withData?placed_.map(d=>[rack(d.rackId).name,placed(d)?nf(d.u):'',nf(d.size),d.name,(TYPES[d.type]||TYPES.other)[0],d.type==='other'?d.typeEtc||'':'',d.model||'',(d.ips||[]).join(', '),d.dest||'',d.checked?'O':'',d.note||'']):[];
+  const nics=withData?placed_.flatMap(d=>S.links.filter(l=>l.ad===d.id).map(l=>[rack(d.rackId).name,placed(d)?nf(d.u):'',d.name,l.ap||'',l.uip||'',l.up||'',l.unk?'O':''])):[];
   const racks=withData?S.racks.map(r=>[r.name,r.loc||'',+r.h||42,r.note||'']):[];
   X.utils.book_append_sheet(wb,ws(XGUIDE,[24,96]),'작성법');
   X.utils.book_append_sheet(wb,ws([XH.dev,...devs],[10,9,8,16,10,12,18,32,16,12,24]),'장비');
@@ -1067,11 +1077,66 @@ function sheetRows(X,wb,name,keys){
   const hdr=all[hi].map(norm),idx=keys.map(k=>hdr.findIndex(h=>h.startsWith(k.replace(/\s/g,''))));
   return {rows:all.slice(hi+1).map((r,i)=>({n:hi+2+i,v:Object.fromEntries(keys.map((k,j)=>[k,idx[j]>=0?(r[idx[j]]||''):'']))})).filter(x=>Object.values(x.v).some(Boolean))};
 }
+function decodeText(buf){const u=new Uint8Array(buf);try{return new TextDecoder('utf-8',{fatal:true}).decode(u).replace(/^\ufeff/,'')}catch(e){try{return new TextDecoder('euc-kr').decode(u)}catch(e2){return new TextDecoder().decode(u)}}}
+function parseCSV(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}else f+=c}if(f!==''||row.length){row.push(f);rows.push(row)}return rows.map(r=>r.map(x=>String(x).trim()))}
+const isHW=hdr=>{const h=hdr.map(x=>x.replace(/\s/g,''));return h.includes('IP')&&h.some(x=>x.includes('랙'))&&h.some(x=>x.includes('아이디'))&&!h.some(x=>x.startsWith('랙번호'))};
+function hwType(t){const s=String(t).toLowerCase();if(!s)return ['server',''];if(/웹방화벽|waf/.test(s))return ['waf',''];if(/firewall|방화벽|utm/.test(s))return ['firewall',''];if(/l4|load|로드밸런서|slb/.test(s))return ['lb',''];
+  if(/l2|access|스위치|switch/.test(s))return ['switch',''];if(/l3|router|라우터|core|distribution|backbone/.test(s))return ['router',''];if(/storage|스토리지|nas|san/.test(s))return ['storage',''];if(/server|서버/.test(s))return ['server',''];if(/patch|패치/.test(s))return ['patch',''];return ['other',String(t).trim()]}
+function importHW(all,fname){
+  const hi=all.findIndex(isHW);const hdr=all[hi].map(x=>x.replace(/\s/g,''));
+  const col=f=>hdr.findIndex(f),cI=col(h=>h==='IP'),cR=col(h=>h.includes('랙')),cU=col(h=>h.includes('상위')||h.includes('업링크')),cN=col(h=>h.includes('아이디')),cT=col(h=>h.includes('종류')),cS=col(h=>h.includes('크기')),cM=col(h=>h.includes('모델')),cC=col(h=>h.includes('연결')),cG=col(h=>h.includes('서비스'));
+  const g=(r,i)=>i>=0?String(r[i]||'').trim():'';
+  const errs=[],warns=[],now=Date.now(),by=(worker||'이름 없음')+' (CSV)',E=(n,m)=>errs.push(`${n}행: ${m}`),W=(n,m)=>warns.push(`${n}행: ${m}`);
+  const racks=new Map(),rackFor=name=>{const k=name.toLowerCase();if(racks.has(k))return racks.get(k);const l=rackByName(name);const r=l?{...l}:{id:uid(),name,loc:name.includes('-')?name.slice(0,name.lastIndexOf('-')):'',h:42,note:'',mt:now,mb:by};racks.set(k,r);return r};
+  const devs=[],links=[],matched=new Set(),seenIP=new Map();let ups=0;
+  all.slice(hi+1).forEach((r,i)=>{const n=hi+2+i;if(!r.some(Boolean))return;
+    const ips=g(r,cI).split(/[\s,;]+/).filter(Boolean),bad=ips.find(x=>!isIP(x));if(bad){E(n,`IP 형식 오류 "${bad}"`);return}
+    const name=g(r,cN);if(!name){E(n,'회원 아이디가 비어 있습니다');return}
+    const dupIP=ips.find(x=>seenIP.has(ipKey(x)));if(dupIP){E(n,`IP ${dupIP}가 ${seenIP.get(ipKey(dupIP))}행과 겹칩니다`);return}
+    ips.forEach(x=>seenIP.set(ipKey(x),n));if(!ips.length)W(n,'IP가 없어 기존 장비와 맞춰볼 수 없습니다 (새 장비로 추가)');
+    const rk=g(r,cR),rr=rk?rackFor(rk):null;if(!rk)W(n,'랙이름이 없어 미배치로 들어갑니다');
+    const [type,typeEtc]=hwType(g(r,cT)),sz=parseFloat((g(r,cS).match(/[\d.]+/)||['1'])[0])||1;
+    const conn=g(r,cC),svc=g(r,cG),extra=[svc&&`서비스 그룹: ${svc}`,conn&&conn!=='포트'&&`연결방식: ${conn}`].filter(Boolean);
+    let uip='',up='';const um=g(r,cU);if(um){const m=/^([0-9a-fA-F:.]+)\s*(?:\/\s*(.*))?$/.exec(um);if(m&&isIP(m[1])){uip=m[1];up=(m[2]||'').trim()}else W(n,`상위 네트워크 "${um}"를 IP/포트로 읽지 못해 건너뜁니다`)}
+    if(uip&&ips.some(x=>ipKey(x)===ipKey(uip))){W(n,`상위 IP ${uip}가 자기 IP라 업링크를 건너뜁니다`);uip='';up=''}
+    const old=ips.map(x=>devByIp(x)).find(Boolean);
+    let d;
+    if(old){matched.add(old.id);const sameRack=rr?old.rackId===rr.id:!old.rackId;
+      if(!sameRack&&old.rackId)W(n,`"${old.name}"의 랙이 ${rack(old.rackId)?.name||'미배치'} → ${rk||'미배치'}로 바뀝니다 (위치 미확인으로)`);
+      const note=[old.note||'',...extra.filter(x=>!(old.note||'').includes(x))].filter(Boolean).join(' / ');
+      d={...old,ips:[...new Set([...ips,...(old.ips||[])])],rackId:rr?rr.id:'',u:sameRack?old.u:0,size:sz,name,type:type==='other'&&typeEtc===''?old.type:type,typeEtc:type==='other'?typeEtc:'',model:g(r,cM)||old.model,note,mt:now,mb:by};
+      const L=S.links.filter(l=>l.ad===old.id).map(l=>({...l}));
+      if(uip){const ex=L.find(l=>ipKey(l.uip)===ipKey(uip));if(ex){if(up)ex.up=up}else L.push({id:uid(),ad:old.id,ap:'',uip,up,unk:false});ups++}
+      L.forEach(l=>links.push(l));
+    }else{d={id:uid(),rackId:rr?rr.id:'',u:0,size:sz,name,type,typeEtc,model:g(r,cM),ips,dest:'',note:extra.join(' / '),checked:false,mt:now,mb:by};
+      if(uip){links.push({id:uid(),ad:d.id,ap:'',uip,up,unk:false});ups++}}
+    devs.push(d)});
+  const used=new Set(devs.map(d=>d.rackId));
+  const inc={v:2,meta:{project:S.meta.project||'',from:by},racks:[...racks.values()].filter(r=>used.has(r.id)),devices:devs,links,deleted:[]};
+  xlsReport(fname,inc,[[devs.length,'장비 줄'],[ups,'업링크'],[inc.racks.filter(r=>!rack(r.id)).length,'새 랙'],[devs.length-matched.size,'새 장비'],[matched.size,'기존 장비 (IP 일치)'],[errs.length,'오류 줄 (제외)',1]],errs,warns,
+    '이 파일에는 랙 안 위치(U)와 서버 NIC 포트가 없습니다. 새 장비는 "위치 미확인"으로, 업링크는 서버 포트 없이 들어갑니다. 현장에서 U와 서버 포트만 채우면 됩니다.');
+}
+function xlsReport(fname,inc,stats,errs,warns,info){
+  openSheet(`<h2>가져오기 확인</h2>
+  <p class="note" style="margin-top:-6px">${esc(fname)}</p>
+  <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))">${stats.map(([v,l,red])=>`<div><b${red&&v?' style="color:var(--pink)"':''}>${v}</b><span>${l}</span></div>`).join('')}</div>
+  ${info?`<div class="banner" style="margin:4px 0 0">${esc(info)}</div>`:''}
+  ${errs.length?`<div class="sec"><h3 style="color:var(--pink)">오류 ${errs.length}건 — 이 줄들은 가져오지 않습니다</h3><ul class="down">${errs.slice(0,60).map(x=>`<li>${esc(x)}</li>`).join('')}${errs.length>60?`<li class="note">외 ${errs.length-60}건</li>`:''}</ul></div>`:''}
+  ${warns.length?`<div class="sec"><h3 style="color:var(--amb)">확인 ${warns.length}건</h3><ul class="down">${warns.slice(0,40).map(x=>`<li>${esc(x)}</li>`).join('')}${warns.length>40?`<li class="note">외 ${warns.length-40}건</li>`:''}</ul></div>`:''}
+  ${inc.devices.length?'':'<p class="note">가져올 장비가 없습니다.</p>'}
+  <div class="row"><button class="btn ghost" data-act="close">취소</button>${inc.devices.length?`<button class="btn" data-act="xlsGo">${errs.length?'오류 줄 빼고 계속':'계속'}</button>`:''}</div>`);
+  XI=inc;
+}
 async function importExcel(file){
+  if(/\.csv$/i.test(file.name)||/csv/.test(file.type)){
+    const rows=parseCSV(decodeText(await file.arrayBuffer()));
+    if(rows.some(isHW))return importHW(rows,file.name);
+    pop('CSV에서 알 수 있는 제목 줄(IP, 랙이름, 회원 아이디 …)을 찾지 못했습니다. 랙맵 양식은 엑셀(.xlsx)로 저장해 가져오세요.');return}
   let X;try{X=await getXLSX()}catch(e){pop('엑셀 모듈(xlsx.mini.min.js)을 찾을 수 없습니다.');return}
   let wb;try{wb=X.read(new Uint8Array(await file.arrayBuffer()),{type:'array'})}catch(e){pop('엑셀 파일을 읽지 못했습니다. .xlsx 형식으로 저장했는지 확인해 주세요.\n'+e.message);return}
   const nm=k=>wb.SheetNames.find(n=>n.replace(/\s/g,'').includes(k));
   let dN=nm('장비'),nN=nm('NIC')||nm('업링크'),rN=wb.SheetNames.find(n=>n.replace(/\s/g,'')==='랙');
+  {const first=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''}).map(r=>r.map(c=>String(c??'').trim()));if(first.some(isHW))return importHW(first,file.name)}
   if(!dN&&wb.SheetNames.length===1)dN=wb.SheetNames[0];
   if(!dN){pop('"장비" 시트를 찾을 수 없습니다. 앱에서 받은 랙맵 엑셀 양식을 사용해 주세요.');return}
   const D=sheetRows(X,wb,dN,XK.dev),N=sheetRows(X,wb,nN,XK.nic)||{rows:[]},RK=sheetRows(X,wb,rN,XK.rack)||{rows:[]};
@@ -1086,24 +1151,25 @@ async function importExcel(file){
   const devs=[],pos=new Map(),matched=new Map();
   D.rows.forEach(({n,v})=>{
     const rk=v['랙번호'],u=parseFloat(String(v['위치(U)']).replace(',','.')),size=v['크기']?parseFloat(String(v['크기']).replace(',','.')):1,name=v['아이디'];
-    if(!rk||!v['위치(U)']||!name){E('장비',n,'랙 번호 · 위치(U) · 아이디는 꼭 적어야 합니다');return}
-    if(!(u>=1)){E('장비',n,`위치(U) "${v['위치(U)']}"가 숫자가 아닙니다`);return}
+    if(!rk||!name){E('장비',n,'랙 번호 · 아이디는 꼭 적어야 합니다');return}
+    const uk=v['위치(U)']==='';if(!uk&&!(u>=1)){E('장비',n,`위치(U) "${v['위치(U)']}"가 숫자가 아닙니다 (모르면 비워 두기)`);return}
     if(!(size>0)){E('장비',n,`크기(U) "${v['크기']}"가 숫자가 아닙니다`);return}
     const ips=String(v['IP']).split(/[,;\s]+/).map(x=>x.trim()).filter(Boolean),bad=ips.find(x=>!isIP(x));
     if(bad){E('장비',n,`IP 형식 오류 "${bad}"`);return}
-    const r=rackFor(rk);if(u+size-1>(+r.h||42)+1e-9){E('장비',n,`랙 ${r.name}은 ${r.h}U까지입니다 (위치 ${nf(u)}, 크기 ${nf(size)})`);return}
-    const clash=devs.find(x=>x.rackId===r.id&&overlap(u,size,x.u,x.size));if(clash){E('장비',n,`같은 시트 ${clash._n}행 (${clash.name})과 위치가 겹칩니다`);return}
+    const r=rackFor(rk);if(!uk&&u+size-1>(+r.h||42)+1e-9){E('장비',n,`랙 ${r.name}은 ${r.h}U까지입니다 (위치 ${nf(u)}, 크기 ${nf(size)})`);return}
+    const clash=uk?null:devs.find(x=>x.rackId===r.id&&overlap(u,size,x.u,x.size));if(clash){E('장비',n,`같은 시트 ${clash._n}행 (${clash.name})과 위치가 겹칩니다`);return}
     const tl=String(v['종류']).trim(),tk=TNAME[tl.toLowerCase()]||(tl?'other':'server');
-    const old=rackByName(rk)?devsIn(rackByName(rk).id).find(x=>Math.abs(x.u-u)<1e-9):null;
-    const d={id:old?old.id:uid(),rackId:r.id,u:Math.round(u*100)/100,size:Math.round(size*100)/100,name,type:tk,typeEtc:tk==='other'?(v['기타종류']||(TNAME[tl.toLowerCase()]?'':tl)):'',model:v['모델'],ips,dest:v['이전후위치'],note:v['메모'],checked:yes(v['실사확인']),mt:now,mb:by,_n:n};
+    const old=(!uk&&rackByName(rk)?devsIn(rackByName(rk).id).find(x=>Math.abs(x.u-u)<1e-9):null)||ips.map(ip=>devByIp(ip)).find(Boolean)||null;
+    if(old&&devs.some(x=>x.id===old.id)){E('장비',n,`IP가 같은 시트의 다른 줄과 같은 장비를 가리킵니다 (${old.name})`);return}
+    const d={id:old?old.id:uid(),rackId:r.id,u:uk?0:Math.round(u*100)/100,size:Math.round(size*100)/100,name,type:tk,typeEtc:tk==='other'?(v['기타종류']||(TNAME[tl.toLowerCase()]?'':tl)):'',model:v['모델'],ips,dest:v['이전후위치'],note:v['메모'],checked:yes(v['실사확인']),mt:now,mb:by,_n:n};
     if(old){matched.set(d.id,old);if(old.name.toLowerCase()!==name.toLowerCase())W('장비',n,`랙 ${r.name} U${nf(u)}의 기존 장비 "${old.name}"를 "${name}"(으)로 수정합니다`)}
-    devs.push(d);pos.set(r.name.toLowerCase()+'|'+d.u,d)});
+    devs.push(d);pos.set(r.name.toLowerCase()+'|'+(uk?'0|'+name.toLowerCase():d.u),d)});
   const links=[],hasNic=new Set();
   N.rows.forEach(({n,v})=>{
-    const rk=v['랙번호'],u=parseFloat(String(v['위치(U)']).replace(',','.'));
-    if(!rk||!(u>=1)){E('NIC·업링크',n,'랙 번호 · 위치(U)를 확인해 주세요');return}
-    let d=pos.get(rk.toLowerCase()+'|'+(Math.round(u*100)/100));
-    if(!d){const lr=rackByName(rk),ld=lr?devsIn(lr.id).find(x=>Math.abs(x.u-u)<1e-9):null;if(ld){d={...ld,ips:[...(ld.ips||[])],mt:now,mb:by,_n:n};devs.push(d);pos.set(rk.toLowerCase()+'|'+ld.u,d);matched.set(d.id,ld);rackFor(rk)}}
+    const rk=v['랙번호'],uk=v['위치(U)']==='',u=parseFloat(String(v['위치(U)']).replace(',','.'));
+    if(!rk||(!uk&&!(u>=1))||(uk&&!v['아이디'])){E('NIC·업링크',n,'랙 번호 · 위치(U)를 확인해 주세요 (위치를 비우면 아이디로 찾습니다)');return}
+    let d=pos.get(rk.toLowerCase()+'|'+(uk?'0|'+v['아이디'].toLowerCase():Math.round(u*100)/100));
+    if(!d){const lr=rackByName(rk),ld=lr?devsIn(lr.id).find(x=>uk?(!placed(x)&&String(x.name).toLowerCase()===v['아이디'].toLowerCase()):Math.abs(x.u-u)<1e-9):null;if(ld){d={...ld,ips:[...(ld.ips||[])],mt:now,mb:by,_n:n};devs.push(d);pos.set(rk.toLowerCase()+'|'+(uk?'0|'+v['아이디'].toLowerCase():ld.u),d);matched.set(d.id,ld);rackFor(rk)}}
     if(!d){E('NIC·업링크',n,`랙 ${rk} U${v['위치(U)']}에 해당하는 장비가 장비 시트에도 앱에도 없습니다`);return}
     if(v['아이디']&&v['아이디'].toLowerCase()!==String(d.name).toLowerCase())W('NIC·업링크',n,`아이디 "${v['아이디']}"가 그 위치의 장비 "${d.name}"와 다릅니다 (위치 기준으로 연결함)`);
     const uip=v['업링크장비IP'];if(uip&&!isIP(uip)){E('NIC·업링크',n,`업링크 장비 IP 형식 오류 "${uip}"`);return}
@@ -1119,14 +1185,7 @@ async function importExcel(file){
   const usedR=new Set(devs.map(d=>d.rackId));racks.forEach(r=>{if(RK.rows.length)usedR.add(r.id)});
   const inc={v:2,meta:{project:S.meta.project||'',from:by},racks:[...racks.values()].filter(r=>usedR.has(r.id)),devices:devs,links,deleted:[]};
   const newD=devs.filter(d=>!matched.has(d.id)).length,newR=inc.racks.filter(r=>!rack(r.id)).length;
-  openSheet(`<h2>엑셀 가져오기 확인</h2>
-  <p class="note" style="margin-top:-6px">${esc(file.name)}</p>
-  <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div><b>${devs.length}</b><span>장비 줄</span></div><div><b>${links.length}</b><span>포트</span></div><div><b>${newR}</b><span>새 랙</span></div><div><b>${newD}</b><span>새 장비</span></div><div><b>${matched.size}</b><span>기존 장비와 같은 위치</span></div><div><b style="color:${errs.length?'var(--pink)':'inherit'}">${errs.length}</b><span>오류 줄 (제외)</span></div></div>
-  ${errs.length?`<div class="sec"><h3 style="color:var(--pink)">오류 ${errs.length}건 — 이 줄들은 가져오지 않습니다</h3><ul class="down">${errs.slice(0,60).map(x=>`<li>${esc(x)}</li>`).join('')}${errs.length>60?`<li class="note">외 ${errs.length-60}건</li>`:''}</ul></div>`:''}
-  ${warns.length?`<div class="sec"><h3 style="color:var(--amb)">확인 ${warns.length}건</h3><ul class="down">${warns.slice(0,40).map(x=>`<li>${esc(x)}</li>`).join('')}${warns.length>40?`<li class="note">외 ${warns.length-40}건</li>`:''}</ul></div>`:''}
-  ${devs.length?'':'<p class="note">가져올 장비가 없습니다.</p>'}
-  <div class="row"><button class="btn ghost" data-act="close">취소</button>${devs.length?`<button class="btn" data-act="xlsGo">${errs.length?'오류 줄 빼고 계속':'계속'}</button>`:''}</div>`);
-  XI=inc;
+  xlsReport(file.name,inc,[[devs.length,'장비 줄'],[links.length,'포트'],[newR,'새 랙'],[newD,'새 장비'],[matched.size,'기존 장비와 일치'],[errs.length,'오류 줄 (제외)',1]],errs,warns);
 }
 let XI=null;
 function importObj(o){o=migrate(o);o.meta.sample=false;S=o;curRack='';curId='';rview='one';topoF=null;save();sel='';render();toast(`불러왔습니다: 랙 ${o.racks.length} · 장비 ${o.devices.length}`)}
